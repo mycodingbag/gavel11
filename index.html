@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GavelXI – Cricket auction manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script>
+if (window.tailwind) tailwind.config = { theme: { extend: { fontFamily: {
+  sans: ['Barlow', 'system-ui', 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', 'sans-serif'],
+  cond: ['"Barlow Condensed"', 'Arial Narrow', 'system-ui', 'sans-serif']
+} } } };
+</script>
+<style>
+:root{
+  --bg:#EDF1F7; --surface:#FFFFFF; --surface-2:#F4F6FB; --ink:#0F1B33; --muted:#5A6781; --line:#D9E0EC;
+  --navy:#0D2B5E; --navy-2:#173E80; --navy-ink:#FFFFFF; --rail:#0D2B5E;
+  --accent:#E8562A; --accent-soft:#FDE9E2; --gold:#E9A321; --gold-soft:#FFF4DC;
+  --green:#178A4E; --green-soft:#E2F5EA; --red:#C93A3A; --red-soft:#FBE6E6;
+  --focus:#2F6BFF;
+  color-scheme: light;
+  box-sizing:border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#08111F; --surface:#101C33; --surface-2:#16264A; --ink:#E6ECF6; --muted:#97A6C2; --line:#24365C;
+    --navy:#1B4592; --navy-2:#2554AE; --rail:#0A1D42;
+    --accent-soft:#3A1E16; --gold-soft:#3A2D10; --green:#3CC17A; --green-soft:#10301F; --red:#F06C6C; --red-soft:#3A1717;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#08111F; --surface:#101C33; --surface-2:#16264A; --ink:#E6ECF6; --muted:#97A6C2; --line:#24365C;
+  --navy:#1B4592; --navy-2:#2554AE; --rail:#0A1D42;
+  --accent-soft:#3A1E16; --gold-soft:#3A2D10; --green:#3CC17A; --green-soft:#10301F; --red:#F06C6C; --red-soft:#3A1717;
+  color-scheme: dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Barlow',system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+img{max-width:100%}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+.muted{color:var(--muted)}
+.cond{font-family:'Barlow Condensed','Arial Narrow',system-ui,sans-serif}
+
+/* shell */
+.rail{position:fixed;top:0;bottom:0;left:0;width:92px;background:var(--rail);color:#fff;z-index:30;display:flex;flex-direction:column;align-items:center;padding-top:calc(env(safe-area-inset-top,0px) + 16px);padding-bottom:16px}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;padding:12px 4px;color:rgba(255,255,255,.72);text-decoration:none;font-size:12px;font-weight:600;position:relative}
+.rail a:hover{color:#fff;background:rgba(255,255,255,.06)}
+.rail a[aria-current="page"]{color:#fff;background:rgba(255,255,255,.1)}
+.rail a[aria-current="page"]::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:0 4px 4px 0;background:var(--accent)}
+.rail svg,.bottomnav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.main-wrap{margin-left:92px;min-height:100%}
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
+.bottomnav{display:none}
+@media (max-width:1023px){
+  .rail{display:none}
+  .main-wrap{margin-left:0}
+  .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--rail);padding-bottom:env(safe-area-inset-bottom,0px);overflow-x:auto}
+  .bottomnav a{flex:1 0 66px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px 8px;color:rgba(255,255,255,.7);font-size:11px;font-weight:600;text-decoration:none;border-top:3px solid transparent}
+  .bottomnav a[aria-current="page"]{color:#fff;border-top-color:var(--accent)}
+  #view{padding-bottom:110px !important}
+}
+.brand-mark{width:46px;height:46px;border-radius:50%;background:#fff;color:var(--navy);display:grid;place-items:center;margin-bottom:14px}
+.brand-mark svg{width:26px;height:26px;stroke:#0D2B5E}
+
+/* surfaces */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.panel-title{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;letter-spacing:.01em;line-height:1.1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;padding:9px 14px;font-weight:600;font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--surface-2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn-primary:hover{background:var(--navy-2)}
+.btn-accent{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-accent:hover{filter:brightness(1.06);background:var(--accent)}
+.btn-green{background:var(--green);border-color:var(--green);color:#fff}
+.btn-green:hover{filter:brightness(1.06);background:var(--green)}
+.btn-danger{color:var(--red);border-color:var(--red)}
+.btn-danger:hover{background:var(--red-soft)}
+.btn-sm{padding:6px 10px;font-size:13px;border-radius:8px}
+.btn-icon{padding:7px;border-radius:8px}
+.btn-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.input,.select,textarea.input{width:100%;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;font-size:15px}
+.input:focus,.select:focus{outline:2px solid var(--focus);outline-offset:0;border-color:transparent}
+label.field{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:600;background:var(--surface-2);color:var(--muted);border:1px solid var(--line);white-space:nowrap}
+.chip[data-cat="Batter"]{background:#E5EEFF;color:#1F4FB8;border-color:#C9DAFF}
+.chip[data-cat="Bowler"]{background:#E2F5EA;color:#146C3E;border-color:#BFE6CF}
+.chip[data-cat="All-rounder"]{background:#FFF1D6;color:#8A5A00;border-color:#F6DBA4}
+.chip[data-cat="Wicket-Keeper"]{background:#F1E6FB;color:#6B2FA3;border-color:#DDC6F2}
+:root[data-theme="dark"] .chip[data-cat]{filter:saturate(.9) brightness(.9)}
+.chip.sold{background:var(--green-soft);color:var(--green);border-color:transparent}
+.chip.unsold{background:var(--red-soft);color:var(--red);border-color:transparent}
+.chip.block{background:var(--gold-soft);color:#8A5A00;border-color:transparent}
+.chip.lead{background:var(--navy);color:#fff;border-color:var(--navy)}
+.crest{display:inline-grid;place-items:center;border-radius:50%;background:var(--navy);color:#fff;flex-shrink:0;line-height:1}
+.crest-img{border-radius:50%;object-fit:cover;flex-shrink:0;background:#fff;border:1px solid var(--line)}
+
+/* category menu bar */
+.menubar{display:flex;gap:4px;overflow-x:auto;background:var(--navy);border-radius:12px;padding:5px}
+.menubar button{flex:0 0 auto;border:0;background:transparent;color:rgba(255,255,255,.75);font:600 14px 'Barlow',sans-serif;padding:8px 14px;border-radius:8px;cursor:pointer;display:flex;gap:6px;align-items:center}
+.menubar button:hover{color:#fff;background:rgba(255,255,255,.08)}
+.menubar button[aria-pressed="true"]{background:#fff;color:var(--navy)}
+.menubar .count{font-size:12px;opacity:.7}
+
+/* tables */
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{text-align:left;font-weight:600;color:var(--muted);font-size:13px;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tr.clickable{cursor:pointer}
+.tbl tr.clickable:hover td{background:var(--surface-2)}
+.num{font-variant-numeric:tabular-nums}
+.scroll-x{overflow-x:auto}
+
+/* hero band */
+.band{background:var(--navy);color:#fff;position:relative;overflow:hidden}
+.band::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 38px,transparent 38px 76px);pointer-events:none}
+.band > *{position:relative;z-index:1}
+
+/* auction stage */
+.stage-name{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:clamp(34px,5vw,58px);line-height:.95;letter-spacing:.005em}
+.bid-big{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:clamp(52px,8vw,92px);line-height:.9;font-variant-numeric:tabular-nums}
+.ring{width:150px;height:150px;position:relative;flex-shrink:0}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .track{stroke:var(--line);fill:none;stroke-width:10}
+.ring .prog{stroke:var(--navy);fill:none;stroke-width:10;stroke-linecap:round;transition:stroke-dashoffset .2s linear,stroke .2s}
+.ring.urgent .prog{stroke:var(--accent)}
+.ring .center{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.ring .secs{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:48px;line-height:1;font-variant-numeric:tabular-nums}
+.ring.urgent .secs{color:var(--accent)}
+.stamp{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-9deg);font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:clamp(44px,7vw,78px);letter-spacing:.06em;text-transform:uppercase;padding:6px 26px;border:6px solid currentColor;border-radius:14px;background:color-mix(in srgb,var(--surface) 82%,transparent);pointer-events:none;white-space:nowrap;z-index:5;animation:stamp .45s cubic-bezier(.2,1.4,.4,1) both}
+.stamp.sold{color:var(--green)}
+.stamp.unsold{color:var(--red)}
+@keyframes stamp{from{opacity:0;transform:translate(-50%,-50%) rotate(-9deg) scale(1.8)}to{opacity:1;transform:translate(-50%,-50%) rotate(-9deg) scale(1)}}
+@media (prefers-reduced-motion: reduce){.stamp{animation:none}.ring .prog{transition:none}}
+.bidbtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:10px 12px;cursor:pointer}
+.bidbtn:hover:not(:disabled){border-color:var(--navy);background:var(--surface-2)}
+.bidbtn:disabled{opacity:.45;cursor:not-allowed}
+.bidbtn.leading{border-color:var(--green);background:var(--green-soft)}
+.bidbtn .go{margin-left:auto;font-weight:700;font-size:13px;background:var(--navy);color:#fff;border-radius:8px;padding:6px 9px;white-space:nowrap}
+.bidbtn.leading .go{background:var(--green)}
+.queue-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 10px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer}
+.queue-item:hover{background:var(--surface-2)}
+.queue-item[aria-current="true"]{border-color:var(--gold);background:var(--gold-soft)}
+.avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--surface-2);color:var(--navy);border:1px solid var(--line);flex-shrink:0}
+:root[data-theme="dark"] .avatar{color:#BFD2FF}
+.bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden}
+.bar > span{display:block;height:100%;background:var(--navy);border-radius:999px}
+.bar.low > span{background:var(--accent)}
+
+/* modal + toast */
+.modal-bg{position:fixed;inset:0;background:rgba(6,14,30,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:0}
+@media (min-width:640px){.modal-bg{align-items:center;padding:24px}}
+.modal{background:var(--surface);color:var(--ink);width:100%;max-width:640px;max-height:calc(100% - env(safe-area-inset-top,0px));overflow:auto;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (min-width:640px){.modal{border-radius:18px;max-height:90vh}}
+.modal.wide{max-width:860px}
+.modal-head{position:sticky;top:0;background:var(--surface);border-bottom:1px solid var(--line);padding:16px 20px;display:flex;align-items:center;gap:12px;z-index:2}
+#toasts{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);z-index:60;display:flex;flex-direction:column;gap:8px;max-width:min(380px,calc(100% - 32px))}
+@media (max-width:1023px){#toasts{bottom:calc(env(safe-area-inset-bottom,0px) + 84px)}}
+.toast{background:var(--ink);color:var(--surface);padding:11px 14px;border-radius:12px;font-size:14px;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast.err{background:var(--red);color:#fff}
+.toast.ok{background:var(--green);color:#fff}
+.iconpick{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.iconpick button{font-size:22px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:6px 0;cursor:pointer}
+.iconpick button[aria-pressed="true"]{border-color:var(--navy);outline:2px solid var(--navy)}
+.switch{position:relative;width:42px;height:24px;border-radius:999px;background:var(--line);border:0;cursor:pointer;flex-shrink:0;transition:background .15s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+.switch[aria-checked="true"]{background:var(--green)}
+.switch[aria-checked="true"]::after{left:21px}
+.preset{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 14px;cursor:pointer;text-align:left;color:var(--ink)}
+.preset[aria-pressed="true"]{border-color:var(--navy);background:var(--navy);color:#fff}
+.empty{border:2px dashed var(--line);border-radius:16px;padding:32px;text-align:center}
+
+/* signed-out shell, landing, login */
+body.out .rail, body.out .bottomnav, body.out .topbar{display:none}
+body.out .main-wrap{margin-left:0}
+body.out #view{padding:0 !important;max-width:none !important}
+.land-nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
+.land-nav nav button{background:none;border:0;color:var(--muted);font:600 14px 'Barlow',sans-serif;cursor:pointer;padding:6px 0}
+.land-nav nav button:hover{color:var(--ink)}
+.hero-title{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:800;font-size:clamp(46px,7.2vw,90px);line-height:.92}
+.lot{background:var(--surface);color:var(--ink);border-radius:20px;box-shadow:0 30px 70px rgba(3,12,30,.4);overflow:hidden;position:relative}
+.lot .stamp{animation-delay:1.1s}
+.feat-icon{width:44px;height:44px;border-radius:12px;background:var(--navy);color:#fff;display:grid;place-items:center}
+.feat-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.step-num{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:64px;line-height:.9;color:var(--accent);font-variant-numeric:tabular-nums}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{border:0;background:transparent;color:var(--muted);font:600 14px 'Barlow',sans-serif;padding:9px 4px;border-radius:9px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
+.acct-btn{display:flex;align-items:center;gap:8px;border-radius:12px;padding:5px 8px;border:0;background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+.acct-btn:hover{background:var(--surface-2)}
+</style>
+</head>
+<body>
+<div id="app" class="min-h-full">
+  <aside class="rail" aria-label="Main">
+    <div class="brand-mark" title="GavelXI"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3.5l6 6M10.5 7.5l6 6M12.5 5.5l-5 5M18.5 11.5l-5 5M10 13l-6.5 6.5"/><path d="M3 21h8"/></svg></div>
+    <nav id="railNav" class="w-full"></nav>
+  </aside>
+  <div class="main-wrap">
+    <header class="topbar">
+      <div class="flex items-center gap-3 px-4 md:px-8 py-3 max-w-[1400px] mx-auto">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <span class="cond font-extrabold text-[22px] leading-none" style="color:var(--navy)">Gavel<span style="color:var(--accent)">XI</span></span>
+            <span class="hidden sm:inline muted text-sm truncate" id="topTitle"></span>
+          </div>
+        </div>
+        <div id="userBox" class="flex items-center gap-1"></div>
+        <button id="themeBtn" class="btn btn-icon" aria-label="Switch colour theme" title="Switch colour theme"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+      </div>
+    </header>
+    <main id="view" class="px-4 md:px-8 py-6 max-w-[1400px] mx-auto"></main>
+  </div>
+  <nav class="bottomnav" id="bottomNav" aria-label="Main"></nav>
+</div>
+<div id="modalRoot"></div>
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+/* ---------- constants ---------- */
+const CATS = ['Batter','Bowler','All-rounder','Wicket-Keeper'];
+const LEADS = ['Captain','Vice-Captain'];
+const ICONS = ['🏏','🦁','🐯','🦅','⚡','🔥','🌊','🐘','🦈','🐍','⭐','🛡️','👑','🚀','🌪️','🐺'];
+const PRESETS = [15000,30000,50000,60000];
+const KEY = 'gavelxi-v1';
+const ICON = {
+  home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  gavel:'<path d="M14.5 3.5l6 6M10.5 7.5l6 6M12.5 5.5l-5 5M18.5 11.5l-5 5M10 13l-6.5 6.5"/><path d="M3 21h8"/>',
+  player:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  tag:'<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  people:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2.4.6 4 2.3 4 5.2"/>',
+  sliders:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>',
+  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  file:'<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
+  moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>'
+};
+const svg = (n, cls='') => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${ICON[n]}</svg>`;
+
+/* ---------- helpers ---------- */
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4);
+const nowISO = () => new Date().toISOString();
+const pts = n => Number(n||0).toLocaleString('en-IN');
+const fmtDate = iso => iso ? new Date(iso).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '–';
+const initials = n => String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+
+function defaultState(){
+  return {
+    settings:{ title:'Premier League Auction 2026', head:'', purse:15000, timer:30, increment:100, restartOnBid:true },
+    teams:[], players:[], activity:[], users:[],
+    ui:{ role:'admin', ownerTeam:null, theme:'auto' }
+  };
+}
+function load(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    if(raw){
+      const d = JSON.parse(raw), base = defaultState();
+      return Object.assign(base, d, { settings:Object.assign(base.settings, d.settings||{}), ui:Object.assign(base.ui, d.ui||{}) });
+    }
+  }catch(e){}
+  return defaultState();
+}
+let S = load();
+function save(){
+  try{ localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch(e){ toast('This browser couldn’t store the latest change. Try a smaller team logo.','err'); }
+}
+function log(text){ S.activity.unshift({at:nowISO(), text}); S.activity = S.activity.slice(0,80); }
+
+const team = id => S.teams.find(t => t.id === id);
+const player = id => S.players.find(p => p.id === id);
+const squad = id => S.players.filter(p => p.status==='sold' && p.teamId===id).sort((a,b)=>(a.soldAt||'').localeCompare(b.soldAt||''));
+const spent = id => squad(id).reduce((s,p)=>s+Number(p.price||0),0);
+const remaining = id => Number(S.settings.purse) - spent(id);
+const maxPrice = () => Math.floor(Number(S.settings.purse) * 0.25);
+const isAdmin = () => S.ui.role==='admin';
+const canRun = () => S.ui.role==='admin' || S.ui.role==='auctioneer';
+const isOwner = () => S.ui.role==='owner';
+
+/* ---------- accounts & sign-in ---------- */
+const ROLE_NAME = {admin:'Admin', auctioneer:'Auctioneer', owner:'Team owner'};
+const SKEY = 'gavelxi-session';
+let SESSION = (()=>{ try{ return JSON.parse(localStorage.getItem(SKEY)); }catch(e){ return null; } })();
+function me(){ return (SESSION && S.users.find(u => u.id===SESSION.userId && u.active!==false)) || null; }
+const validUsername = u => /^[a-z0-9._-]{3,30}$/.test(u);
+async function hashPw(pw, salt){
+  if(!(window.crypto && crypto.subtle)) throw new Error('nocrypto');
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:enc.encode(salt), iterations:100000, hash:'SHA-256'}, key, 256);
+  return [...new Uint8Array(bits)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function makeUser({name, username, role, teamId, pw}){
+  const salt = uid()+uid(), now = nowISO();
+  return {id:uid(), name, username, role, teamId: role==='owner' ? (teamId||null) : null, salt, hash: await hashPw(pw, salt), active:true, createdAt:now, updatedAt:now, lastLogin:null};
+}
+function startSession(u){
+  SESSION = {userId:u.id, at:nowISO()};
+  try{ localStorage.setItem(SKEY, JSON.stringify(SESSION)); }catch(e){}
+  u.lastLogin = nowISO(); log(`${u.name} signed in as ${ROLE_NAME[u.role]}`); save();
+  location.hash = u.role==='owner' ? 'myteam' : u.role==='auctioneer' ? 'auction' : 'home';
+  render();
+}
+function signOut(){
+  if(live.running){ live.remainingMs = Math.max(0, live.endAt-Date.now()); live.running = false; }
+  const u = me(); if(u){ log(`${u.name} signed out`); save(); }
+  SESSION = null; try{ localStorage.removeItem(SKEY); }catch(e){}
+  closeModal(); location.hash = 'welcome'; render(); toast('You’re signed out.');
+}
+const activeAdmins = () => S.users.filter(u => u.role==='admin' && u.active!==false);
+
+function crest(t, size=40){
+  const st = `width:${size}px;height:${size}px;font-size:${Math.round(size*.5)}px`;
+  if(!t) return `<span class="crest" style="${st}">?</span>`;
+  if(t.logo && /^data:image\//.test(t.logo)) return `<img src="${esc(t.logo)}" alt="" class="crest-img" style="width:${size}px;height:${size}px">`;
+  return `<span class="crest" style="${st}" aria-hidden="true">${esc(t.icon||'🏏')}</span>`;
+}
+const catChip = c => `<span class="chip" data-cat="${esc(c)}">${esc(c)}</span>`;
+const leadChip = l => l ? `<span class="chip lead">${l==='Captain'?'C':'VC'} <span class="sr-only">${esc(l)}</span></span>` : '';
+function statusChip(p){
+  if(live.playerId===p.id && !live.result) return '<span class="chip block">On the block</span>';
+  if(p.status==='sold') return '<span class="chip sold">Sold out</span>';
+  if(p.status==='unsold') return '<span class="chip unsold">Unsold</span>';
+  return '<span class="chip">Available</span>';
+}
+
+/* ---------- toast / modal ---------- */
+function toast(msg, kind=''){
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind; el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(()=>el.remove(), 3600);
+}
+let lastFocus = null;
+function openModal(title, body, opts={}){
+  lastFocus = document.activeElement;
+  $('#modalRoot').innerHTML = `<div class="modal-bg">
+    <div class="modal ${opts.wide?'wide':''}" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+      <div class="modal-head"><h2 id="mTitle" class="panel-title flex-1">${title}</h2>
+      <button class="btn btn-icon" data-close aria-label="Close">${svg('x')}</button></div>
+      <div class="p-5">${body}</div></div></div>`;
+  const bg = $('.modal-bg');
+  bg.addEventListener('click', e => { if(e.target===bg || e.target.closest('button[data-close]')) closeModal(); });
+  const first = $('.modal input, .modal select, .modal textarea, .modal button:not([data-close])');
+  (first || $('.modal button')).focus();
+  opts.onMount && opts.onMount($('.modal'));
+}
+function closeModal(){ $('#modalRoot').innerHTML=''; lastFocus && lastFocus.focus && lastFocus.focus(); }
+document.addEventListener('keydown', e => { if(e.key==='Escape' && $('#modalRoot').innerHTML) closeModal(); });
+function confirmBox(message, actionLabel, onYes, danger=true){
+  openModal('Please confirm', `<p class="text-[15px] leading-relaxed">${message}</p>
+    <div class="flex justify-end gap-2 mt-6"><button class="btn" data-close>Cancel</button>
+    <button class="btn ${danger?'btn-danger':'btn-primary'}" id="cfYes">${esc(actionLabel)}</button></div>`,
+    {onMount:m=>{ $('#cfYes',m).onclick=()=>{ closeModal(); onYes(); }; $('#cfYes',m).focus(); }});
+}
+
+/* ---------- navigation ---------- */
+const ALL = ['admin','auctioneer','owner'];
+const NAV = [
+  {id:'home', label:'Home', icon:'home', roles:['admin','auctioneer']},
+  {id:'auction', label:'Auction', icon:'gavel', roles:ALL},
+  {id:'players', label:'Players', icon:'player', roles:['admin','auctioneer']},
+  {id:'teams', label:'Teams', icon:'shield', roles:['admin','auctioneer']},
+  {id:'myteam', label:'My team', icon:'shield', roles:['owner']},
+  {id:'sold', label:'Sold', icon:'tag', roles:ALL},
+  {id:'people', label:'People', icon:'people', roles:['admin','auctioneer']},
+  {id:'setup', label:'Setup', icon:'sliders', roles:['admin']},
+  {id:'users', label:'Users', icon:'key', roles:['admin']},
+];
+const route = () => (location.hash.replace('#','') || '');
+function currentView(){
+  if(!me()) return route()==='login' ? 'login' : 'welcome';
+  let r = route();
+  const item = NAV.find(n => n.id===r && n.roles.includes(S.ui.role));
+  if(!item) r = isOwner() ? 'myteam' : 'home';
+  return r;
+}
+function renderNav(r){
+  const items = NAV.filter(n => n.roles.includes(S.ui.role));
+  const html = items.map(n => `<a href="#${n.id}" ${n.id===r?'aria-current="page"':''}>${svg(n.icon)}<span>${n.label}</span></a>`).join('');
+  $('#railNav').innerHTML = html; $('#bottomNav').innerHTML = html;
+}
+function renderTop(){
+  $('#topTitle').textContent = S.settings.title;
+  const u = me(), box = $('#userBox');
+  if(!u){ box.innerHTML=''; return; }
+  const tm = u.role==='owner' && team(u.teamId);
+  box.innerHTML = `<button class="acct-btn" id="acctBtn" aria-label="Your account">
+    <span class="avatar" style="width:34px;height:34px;font-size:12px">${esc(initials(u.name))}</span>
+    <span class="hidden sm:block leading-tight"><span class="block text-sm font-semibold">${esc(u.name)}</span><span class="block text-xs muted">${ROLE_NAME[u.role]}${tm?', '+esc(tm.name):''}</span></span></button>
+    <button class="btn btn-sm hidden sm:inline-flex" id="signOutBtn">Sign out</button>`;
+  $('#acctBtn').onclick = accountModal;
+  $('#signOutBtn').onclick = signOut;
+}
+function render(){
+  const u = me();
+  S.ui.role = u ? u.role : 'guest'; S.ui.ownerTeam = u ? u.teamId : null;
+  document.body.classList.toggle('out', !u);
+  const r = currentView();
+  renderNav(r); renderTop();
+  const v = {welcome:viewLanding, login:viewLogin, users:viewUsers, home:viewHome, auction:viewAuction, players:viewPlayers, teams:viewTeams, myteam:viewMyTeam, sold:viewSold, people:viewPeople, setup:viewSetup}[r];
+  $('#view').innerHTML = v();
+  (mount[r]||(()=>{}))();
+  updateClock();
+}
+window.addEventListener('hashchange', () => { render(); window.scrollTo(0,0); });
+function applyTheme(){
+  const t = S.ui.theme;
+  if(t==='auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+}
+function toggleTheme(){
+  const dark = S.ui.theme==='dark' || (S.ui.theme==='auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  S.ui.theme = dark ? 'light' : 'dark'; applyTheme(); save();
+}
+$('#themeBtn').addEventListener('click', toggleTheme);
+document.addEventListener('click', e => {
+  const j = e.target.closest('[data-jump]'); if(!j) return;
+  const el = document.getElementById(j.dataset.jump); el && el.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+});
+const mount = {};
+
+/* ---------- live auction engine ---------- */
+let live = { playerId:null, duration:S.settings.timer, running:false, endAt:0, remainingMs:S.settings.timer*1000, bid:0, teamId:null, bids:[], result:null };
+let queueCat = 'All';
+
+function putOnBlock(id){
+  if(!canRun()) return;
+  const go = () => {
+    const p = player(id); if(!p) return;
+    live = { playerId:id, duration:live.duration || S.settings.timer, running:false, endAt:0, remainingMs:(live.duration||S.settings.timer)*1000, bid:0, teamId:null, bids:[], result:null };
+    log(`${p.name} is on the block`); save();
+    if(route()!=='auction') location.hash='auction'; else render();
+  };
+  if(live.playerId && !live.result && live.bids.length){
+    confirmBox(`Bidding on <b>${esc(player(live.playerId)?.name)}</b> is still open. Switching players discards its bids.`, 'Switch player', go);
+  } else go();
+}
+function randomNext(){
+  const pool = S.players.filter(p => p.status==='available' && (queueCat==='All' || p.category===queueCat));
+  if(!pool.length){ toast('No available players in this category.'); return; }
+  putOnBlock(pool[Math.floor(Math.random()*pool.length)].id);
+}
+function nextBidAmount(){
+  const p = player(live.playerId); if(!p) return 0;
+  const inc = Number(S.settings.increment)||100, max = maxPrice();
+  let n = live.teamId ? live.bid + inc : Math.max(Number(p.base)||0, 0);
+  if(!live.teamId && n===0) n = inc;
+  if(n > max && live.bid < max) n = max;
+  return n;
+}
+function bidProblem(teamId, amount){
+  const p = player(live.playerId), t = team(teamId);
+  if(!p) return 'Pick a player first.';
+  if(live.result) return 'This player is already decided. Pick the next player.';
+  if(!t) return 'Choose a team.';
+  if(!Number.isFinite(amount) || amount<=0) return 'Enter a bid in points.';
+  if(!live.teamId && amount < Number(p.base||0)) return `The opening bid can’t be below the base price of ${pts(p.base)}.`;
+  if(live.teamId && amount <= live.bid) return `Bid must be higher than the current ${pts(live.bid)}.`;
+  if(live.teamId===teamId) return `${t.name} already holds the highest bid.`;
+  if(amount > maxPrice()) return `Bids are capped at ${pts(maxPrice())} points (25% of the team purse).`;
+  if(amount > remaining(teamId)) return `${t.name} has only ${pts(remaining(teamId))} points left.`;
+  return '';
+}
+function placeBid(teamId, amount){
+  if(!canRun()) return;
+  const prob = bidProblem(teamId, amount);
+  if(prob){ toast(prob,'err'); return; }
+  live.bid = amount; live.teamId = teamId;
+  live.bids.push({teamId, amount, at:nowISO()});
+  if(S.settings.restartOnBid || !live.running){ live.endAt = Date.now() + live.duration*1000; live.running = true; }
+  render();
+}
+function startClock(){
+  if(!live.playerId || live.result) return;
+  live.endAt = Date.now() + live.remainingMs; live.running = true; render();
+}
+function pauseClock(){
+  live.remainingMs = Math.max(0, live.endAt - Date.now()); live.running = false; render();
+}
+function restartClock(){
+  live.remainingMs = live.duration*1000;
+  if(live.running) live.endAt = Date.now()+live.remainingMs;
+  render();
+}
+function setSessionTimer(sec){
+  sec = Math.round(Number(sec));
+  if(!(sec>=5 && sec<=600)){ toast('Set a bid time between 5 and 600 seconds.','err'); return; }
+  live.duration = sec; live.remainingMs = sec*1000;
+  if(live.running) live.endAt = Date.now()+live.remainingMs;
+  toast(`Bid time for this session set to ${sec} seconds.`,'ok'); render();
+}
+function finalize(){
+  const p = player(live.playerId); if(!p || live.result) return;
+  live.running = false; live.remainingMs = 0;
+  if(live.teamId){
+    const t = team(live.teamId);
+    Object.assign(p, {status:'sold', teamId:live.teamId, price:live.bid, soldAt:nowISO(), bids:live.bids.slice(), updatedAt:nowISO()});
+    live.result = 'sold';
+    log(`${p.name} sold to ${t?.name} for ${pts(live.bid)}`);
+    if(route()!=='auction') toast(`${p.name} sold to ${t?.name} for ${pts(live.bid)} points.`,'ok');
+  } else {
+    Object.assign(p, {status:'unsold', teamId:null, price:0, bids:[], updatedAt:nowISO()});
+    live.result = 'unsold';
+    log(`${p.name} went unsold`);
+  }
+  save(); render();
+}
+function sellNow(){ if(!live.teamId){ toast('No bids yet. Mark the player unsold instead.','err'); return; } finalize(); }
+function markUnsold(){ live.teamId=null; live.bid=0; live.bids=[]; finalize(); }
+
+const C = 2*Math.PI*62;
+function updateClock(){
+  const ms = live.running ? Math.max(0, live.endAt - Date.now()) : live.remainingMs;
+  const num = $('#clockNum'); if(!num) return;
+  const secs = Math.ceil(ms/1000);
+  num.textContent = secs;
+  const frac = live.duration ? ms/(live.duration*1000) : 0;
+  const prog = $('#ringProg'); if(prog) prog.style.strokeDashoffset = C*(1-Math.min(1,frac));
+  $('#ring').classList.toggle('urgent', live.running && secs<=5);
+}
+setInterval(() => {
+  if(live.running && Date.now() >= live.endAt){ finalize(); return; }
+  if(live.running) updateClock();
+}, 200);
+
+/* ---------- views ---------- */
+function emptySetup(){
+  return `<div class="empty max-w-2xl mx-auto mt-6">
+    <div class="cond font-extrabold text-4xl" style="color:var(--navy)">Set up your auction</div>
+    <p class="muted mt-2 max-w-md mx-auto">Add your teams and the players going under the hammer, set each team’s purse, then start bidding.</p>
+    ${isAdmin() ? `<div class="flex flex-wrap gap-2 justify-center mt-6">
+      <a class="btn btn-primary" href="#teams">Add teams</a>
+      <a class="btn" href="#players">Add players</a>
+      <button class="btn" id="loadSample">Load a sample auction</button></div>` :
+      '<p class="mt-5 text-sm muted">The auction admin hasn’t added teams and players yet.</p>'}
+  </div>`;
+}
+mount.home = () => { const b=$('#loadSample'); b && (b.onclick=loadSample); };
+
+function viewHome(){
+  if(!S.teams.length && !S.players.length) return emptySetup();
+  const total = S.players.length, sold = S.players.filter(p=>p.status==='sold').length;
+  const avail = S.players.filter(p=>p.status==='available').length, uns = S.players.filter(p=>p.status==='unsold').length;
+  const lp = player(live.playerId);
+  return `<div class="space-y-6">
+  <section class="card band overflow-hidden">
+    <div class="p-6 md:p-8">
+      <h1 class="cond font-extrabold text-4xl md:text-5xl leading-none">${esc(S.settings.title)}</h1>
+      <p class="mt-2 text-white/80">${S.settings.head?`Auction head: ${esc(S.settings.head)}`:'No auction head set yet'}</p>
+      <dl class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 max-w-3xl">
+        <div><dt class="text-white/70 text-sm">Purse per team</dt><dd class="cond font-bold text-3xl num">${pts(S.settings.purse)}</dd></div>
+        <div><dt class="text-white/70 text-sm">Highest allowed bid</dt><dd class="cond font-bold text-3xl num">${pts(maxPrice())}</dd></div>
+        <div><dt class="text-white/70 text-sm">Players sold</dt><dd class="cond font-bold text-3xl num">${sold}<span class="text-xl text-white/60"> of ${total}</span></dd></div>
+        <div><dt class="text-white/70 text-sm">Still available</dt><dd class="cond font-bold text-3xl num">${avail}${uns?`<span class="text-xl text-white/60"> + ${uns} unsold</span>`:''}</dd></div>
+      </dl>
+      <div class="mt-6 flex flex-wrap gap-2"><a href="#auction" class="btn btn-accent">${lp && !live.result ? 'Return to live bidding' : 'Open the auction room'}</a></div>
+    </div>
+  </section>
+  <div class="grid lg:grid-cols-3 gap-6">
+    <section class="card lg:col-span-2">
+      <div class="p-5 pb-2 flex items-center justify-between"><h2 class="panel-title">Purse board</h2><a href="#teams" class="text-sm font-semibold" style="color:var(--navy)">All teams</a></div>
+      ${purseTable()}
+    </section>
+    <section class="card p-5">
+      <h2 class="panel-title mb-3">Recent activity</h2>
+      ${S.activity.length ? `<ol class="space-y-3">${S.activity.slice(0,9).map(a=>`<li class="text-sm"><div>${esc(a.text)}</div><div class="muted text-xs mt-0.5">${fmtDate(a.at)}</div></li>`).join('')}</ol>` : '<p class="muted text-sm">Bids, sales and edits will show up here.</p>'}
+    </section>
+  </div></div>`;
+}
+function purseTable(){
+  if(!S.teams.length) return '<p class="muted text-sm p-5 pt-2">No teams yet.</p>';
+  const purse = Number(S.settings.purse);
+  return `<div class="scroll-x"><table class="tbl"><thead><tr><th>Team</th><th class="text-right">Squad</th><th class="text-right">Spent</th><th>Remaining points</th></tr></thead><tbody>
+  ${S.teams.map(t=>{ const r=remaining(t.id), pct=Math.max(0,Math.min(100,r/purse*100));
+    return `<tr class="clickable" data-squad="${t.id}"><td><div class="flex items-center gap-3">${crest(t,36)}<div><div class="font-semibold">${esc(t.name)}</div><div class="muted text-xs">${esc(t.owner||'No owner set')}</div></div></div></td>
+    <td class="text-right num">${squad(t.id).length}</td><td class="text-right num">${pts(spent(t.id))}</td>
+    <td style="min-width:180px"><div class="flex items-center gap-3"><div class="bar flex-1 ${pct<20?'low':''}"><span style="width:${pct}%"></span></div><span class="num font-semibold ${r<0?'text-[color:var(--red)]':''}" style="min-width:60px;text-align:right">${pts(r)}</span></div></td></tr>`;}).join('')}
+  </tbody></table></div>`;
+}
+document.addEventListener('click', e => {
+  const r = e.target.closest('[data-squad]'); if(!r) return;
+  if(r.tagName!=='BUTTON' && e.target.closest('button')) return;
+  openSquad(r.dataset.squad);
+});
+
+/* auction room */
+function viewAuction(){
+  if(!S.players.length || !S.teams.length) return emptySetup();
+  const p = player(live.playerId);
+  const run = canRun();
+  const pool = S.players.filter(x => (x.status==='available' || x.status==='unsold') && (queueCat==='All' || x.category===queueCat));
+  const t = team(live.teamId);
+  const queue = `<section class="card p-4 lg:sticky lg:top-24 self-start">
+    <div class="flex items-center justify-between mb-3"><h2 class="panel-title">Up next</h2>${run?'<button class="btn btn-sm" id="rndBtn">Random pick</button>':''}</div>
+    <div class="flex flex-wrap gap-1.5 mb-3">${['All',...CATS].map(c=>`<button class="chip" style="cursor:pointer;${queueCat===c?'background:var(--navy);color:#fff;border-color:var(--navy)':''}" data-qcat="${c}" aria-pressed="${queueCat===c}">${c}</button>`).join('')}</div>
+    <div class="space-y-1 max-h-[60vh] overflow-y-auto pr-1">
+    ${pool.length ? pool.map(x=>`<button class="queue-item" data-block="${x.id}" ${live.playerId===x.id?'aria-current="true"':''} ${run?'':'disabled'}>
+      <span class="avatar">${esc(initials(x.name))}</span><span class="min-w-0 flex-1"><span class="block font-semibold truncate">${esc(x.name)} ${leadChip(x.lead)}</span>
+      <span class="block text-xs muted">${esc(x.category)} · base ${pts(x.base)}${x.status==='unsold'?' · unsold earlier':''}</span></span></button>`).join('') : '<p class="muted text-sm p-2">No players left in this list.</p>'}
+    </div></section>`;
+
+  let stage;
+  if(!p){
+    stage = `<section class="card p-8 grid place-items-center text-center min-h-[420px]"><div>
+      <div class="cond font-extrabold text-4xl" style="color:var(--navy)">The block is empty</div>
+      <p class="muted mt-2">${run?'Pick a player from the list to open bidding.':'Waiting for the auctioneer to bring the next player up.'}</p>
+      ${run?'<button class="btn btn-primary mt-5" id="rndBtn2">Random pick</button>':''}</div></section>`;
+  } else {
+    const nb = nextBidAmount();
+    stage = `<section class="card overflow-hidden relative">
+      <div class="band p-6 md:p-7">
+        <div class="flex flex-wrap items-center gap-2">${catChip(p.category)} ${p.lead?`<span class="chip" style="background:#fff;color:var(--navy)">${esc(p.lead)}</span>`:''}<span class="text-white/75 text-sm ml-auto">Base price ${pts(p.base)}</span></div>
+        <h1 class="stage-name mt-3">${esc(p.name)}</h1>
+      </div>
+      <div class="p-6 md:p-7 relative">
+        ${live.result==='sold'?'<div class="stamp sold" role="status">Sold out</div>':''}
+        ${live.result==='unsold'?'<div class="stamp unsold" role="status">Unsold</div>':''}
+        <div class="flex flex-col sm:flex-row gap-6 sm:items-center">
+          <div class="flex-1 min-w-0">
+            <div class="muted text-sm font-semibold">${live.result==='sold'?'Final price':'Current bid'}</div>
+            <div class="bid-big" style="color:var(--navy)">${live.teamId?pts(live.bid):'–'}</div>
+            <div class="mt-3 flex items-center gap-3 min-h-[40px]">${t?`${crest(t,36)}<div><div class="font-semibold">${esc(t.name)}</div><div class="muted text-xs">${live.result==='sold'?'Won the bid':'Leading'} · ${pts(remaining(t.id) - (live.result==='sold'?0:live.bid))} left after this</div></div>`:`<span class="muted">${live.result?'No bids were placed.':`No bids yet. Opening bid ${pts(Math.max(Number(p.base)||0,1))}.`}</span>`}</div>
+          </div>
+          <div class="ring" id="ring" aria-label="Time left to bid">
+            <svg viewBox="0 0 140 140"><circle class="track" cx="70" cy="70" r="62"/><circle class="prog" id="ringProg" cx="70" cy="70" r="62" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg>
+            <div class="center"><div><div class="secs" id="clockNum">${live.duration}</div><div class="muted text-xs font-semibold">seconds</div></div></div>
+          </div>
+        </div>
+        <p class="text-sm muted mt-4">Bid cap is ${pts(maxPrice())} points, 25% of the ${pts(S.settings.purse)} purse.${S.settings.restartOnBid?' The clock restarts on every bid.':''}</p>
+        ${run ? `<div class="mt-5 pt-5 border-t flex flex-wrap items-end gap-3" style="border-color:var(--line)">
+          ${live.result ? `<button class="btn btn-primary" id="rndBtn3">Bring up a random player</button><span class="muted text-sm">or pick one from the list</span>` : `
+          <div><label class="field" for="sessT">Bid time this session (seconds)</label>
+            <div class="flex gap-2"><input id="sessT" type="number" min="5" max="600" class="input !w-24" value="${live.duration}"><button class="btn" id="setT">Set</button></div></div>
+          <div class="flex flex-wrap gap-2">
+            ${live.running?'<button class="btn" id="pauseBtn">Pause clock</button>':'<button class="btn btn-primary" id="startBtn">Start clock</button>'}
+            <button class="btn" id="restartBtn">Reset clock</button>
+            <button class="btn btn-green" id="sellBtn" ${live.teamId?'':'disabled'}>Sell now</button>
+            <button class="btn btn-danger" id="unsoldBtn">Mark unsold</button>
+          </div>`}
+        </div>` : ''}
+      </div></section>`;
+  }
+
+  const nb = p ? nextBidAmount() : 0;
+  const board = `<section class="card p-4 self-start">
+    <h2 class="panel-title mb-1">Team bids</h2>
+    <p class="muted text-sm mb-3">${p && !live.result ? `Next bid: <b class="num" style="color:var(--ink)">${pts(nb)}</b>` : 'Bidding opens when a player is on the block.'}</p>
+    <div class="space-y-2">${S.teams.map(tm=>{
+      const lead = live.teamId===tm.id, dis = !run || !p || !!live.result || lead || !!bidProblem(tm.id, nb);
+      return `<button class="bidbtn ${lead?'leading':''}" data-bid="${tm.id}" ${dis?'disabled':''} title="${esc(p && !live.result ? (lead?'Holds the highest bid':bidProblem(tm.id,nb)||'Place bid') : '')}">
+        ${crest(tm,34)}<span class="min-w-0"><span class="block font-semibold truncate">${esc(tm.name)}</span><span class="block text-xs muted num">${pts(remaining(tm.id))} left · ${squad(tm.id).length} players</span></span>
+        ${lead?'<span class="go">Leading</span>':(run&&p&&!live.result?`<span class="go">Bid ${pts(nb)}</span>`:'')}</button>`;}).join('')}</div>
+    ${run && p && !live.result ? `<div class="mt-4 pt-4 border-t" style="border-color:var(--line)"><div class="field">Custom bid</div>
+      <div class="flex gap-2"><select id="cbTeam" class="select !text-sm" aria-label="Team">${S.teams.map(tm=>`<option value="${tm.id}">${esc(tm.name)}</option>`).join('')}</select>
+      <input id="cbAmt" type="number" class="input !w-28 !text-sm" placeholder="Points" aria-label="Bid points" value="${nb}"></div>
+      <button class="btn btn-primary w-full mt-2" id="cbBtn">Place bid</button></div>`:''}
+    ${p && live.bids.length ? `<div class="mt-4 pt-4 border-t" style="border-color:var(--line)"><div class="field">Bid history</div>
+      <ol class="space-y-1.5 text-sm">${live.bids.slice().reverse().map(b=>`<li class="flex justify-between gap-2"><span class="truncate">${esc(team(b.teamId)?.name||'Removed team')}</span><span class="num font-semibold">${pts(b.amount)}</span></li>`).join('')}</ol></div>`:''}
+  </section>`;
+
+  return `<div class="grid gap-5 lg:grid-cols-[270px_minmax(0,1fr)_300px]">${queue}<div class="space-y-5 min-w-0">${stage}</div>${board}</div>`;
+}
+mount.auction = () => {
+  $$('[data-qcat]').forEach(b => b.onclick = () => { queueCat = b.dataset.qcat; render(); });
+  $$('[data-block]').forEach(b => b.onclick = () => putOnBlock(b.dataset.block));
+  ['#rndBtn','#rndBtn2','#rndBtn3'].forEach(s => { const b=$(s); b && (b.onclick = randomNext); });
+  $$('[data-bid]').forEach(b => b.onclick = () => placeBid(b.dataset.bid, nextBidAmount()));
+  const on = (s,f) => { const b=$(s); b && (b.onclick=f); };
+  on('#startBtn', startClock); on('#pauseBtn', pauseClock); on('#restartBtn', restartClock);
+  on('#sellBtn', sellNow);
+  on('#unsoldBtn', () => confirmBox(`Mark <b>${esc(player(live.playerId)?.name)}</b> as unsold? Any bids on this player are cleared.`, 'Mark unsold', markUnsold));
+  on('#setT', () => setSessionTimer($('#sessT').value));
+  on('#cbBtn', () => placeBid($('#cbTeam').value, Math.round(Number($('#cbAmt').value))));
+};
+
+/* players */
+let playerTab = 'All', playerSearch = '', playerStatus = 'all';
+function viewPlayers(){
+  const tabs = ['All',...CATS,...LEADS];
+  const count = tab => S.players.filter(p => tab==='All' || p.category===tab || p.lead===tab).length;
+  return `<div class="space-y-5">
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="flex-1 min-w-[200px]"><h1 class="cond font-extrabold text-4xl leading-none" style="color:var(--navy)">Players</h1>
+      <p class="muted mt-1">Everyone in the auction pool, by playing role and leadership.</p></div>
+      ${isAdmin()?'<div class="flex gap-2"><button class="btn" id="bulkBtn">Add multiple</button><button class="btn btn-primary" id="addPBtn">Add player</button></div>':''}
+    </div>
+    <nav class="menubar" aria-label="Player roles">${tabs.map(t=>`<button data-ptab="${t}" aria-pressed="${playerTab===t}">${t}<span class="count">${count(t)}</span></button>`).join('')}</nav>
+    <div class="flex flex-wrap gap-2">
+      <input id="pSearch" class="input !w-auto flex-1 min-w-[200px]" placeholder="Search players or teams" value="${esc(playerSearch)}" aria-label="Search players">
+      <select id="pStatus" class="select !w-auto" aria-label="Status"><option value="all">Any status</option><option value="available">Available</option><option value="sold">Sold out</option><option value="unsold">Unsold</option></select>
+    </div>
+    <section class="card" id="pTable"></section>
+  </div>`;
+}
+function renderPlayersTable(){
+  const q = playerSearch.trim().toLowerCase();
+  const rows = S.players.filter(p =>
+    (playerTab==='All' || p.category===playerTab || p.lead===playerTab) &&
+    (playerStatus==='all' || p.status===playerStatus) &&
+    (!q || p.name.toLowerCase().includes(q) || (team(p.teamId)?.name||'').toLowerCase().includes(q)));
+  const el = $('#pTable'); if(!el) return;
+  if(!S.players.length){ el.innerHTML = `<div class="p-8 text-center"><p class="font-semibold">No players yet</p><p class="muted text-sm mt-1">${isAdmin()?'Add players one at a time or paste a whole list with “Add multiple”.':'The admin hasn’t added players yet.'}</p></div>`; return; }
+  if(!rows.length){ el.innerHTML = '<p class="p-6 muted">No players match these filters.</p>'; return; }
+  el.innerHTML = `<div class="scroll-x"><table class="tbl"><thead><tr><th>Player</th><th>Category</th><th>Status</th><th>Team</th><th class="text-right">Base</th><th class="text-right">Sold for</th><th>Last edited</th>${isAdmin()?'<th class="text-right">Actions</th>':''}</tr></thead><tbody>
+  ${rows.map(p=>{ const t=team(p.teamId); return `<tr>
+    <td><div class="flex items-center gap-3"><span class="avatar">${esc(initials(p.name))}</span><span class="font-semibold">${esc(p.name)}</span> ${leadChip(p.lead)}</div></td>
+    <td>${catChip(p.category)}</td><td>${statusChip(p)}</td>
+    <td>${t?`<div class="flex items-center gap-2">${crest(t,24)}<span>${esc(t.name)}</span></div>`:'<span class="muted">–</span>'}</td>
+    <td class="text-right num">${pts(p.base)}</td><td class="text-right num font-semibold">${p.status==='sold'?pts(p.price):'–'}</td>
+    <td class="text-sm muted whitespace-nowrap">${fmtDate(p.updatedAt)}</td>
+    ${isAdmin()?`<td class="text-right whitespace-nowrap"><button class="btn btn-icon" data-pedit="${p.id}" aria-label="Edit ${esc(p.name)}">${svg('edit')}</button> <button class="btn btn-icon btn-danger" data-pdel="${p.id}" aria-label="Delete ${esc(p.name)}">${svg('trash')}</button></td>`:''}
+  </tr>`;}).join('')}</tbody></table></div>`;
+  $$('[data-pedit]',el).forEach(b => b.onclick = () => playerForm(b.dataset.pedit));
+  $$('[data-pdel]',el).forEach(b => b.onclick = () => {
+    const p = player(b.dataset.pdel);
+    confirmBox(`Delete <b>${esc(p.name)}</b> from the auction?${p.status==='sold'?` Their ${pts(p.price)} points go back to ${esc(team(p.teamId)?.name)}.`:''}`, 'Delete player', () => {
+      if(live.playerId===p.id) live = {...live, playerId:null, running:false, bids:[], teamId:null, bid:0, result:null};
+      S.players = S.players.filter(x=>x.id!==p.id); log(`${p.name} was deleted`); save(); render(); toast('Player deleted.');
+    });
+  });
+}
+mount.players = () => {
+  $$('[data-ptab]').forEach(b => b.onclick = () => { playerTab = b.dataset.ptab; render(); });
+  $('#pSearch').oninput = e => { playerSearch = e.target.value; renderPlayersTable(); };
+  $('#pStatus').value = playerStatus;
+  $('#pStatus').onchange = e => { playerStatus = e.target.value; renderPlayersTable(); };
+  const a=$('#addPBtn'); a && (a.onclick = () => playerForm());
+  const bb=$('#bulkBtn'); bb && (bb.onclick = bulkForm);
+  renderPlayersTable();
+};
+function playerForm(id){
+  const p = id ? player(id) : null;
+  const opt = (arr, v) => arr.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
+  openModal(p?'Edit player':'Add player', `<form id="pf" class="space-y-4" novalidate>
+    <div><label class="field" for="fName">Player name</label><input id="fName" class="input" required value="${esc(p?.name||'')}"></div>
+    <div class="grid sm:grid-cols-2 gap-4">
+      <div><label class="field" for="fCat">Category</label><select id="fCat" class="select">${opt(CATS, p?.category||playerTab)}</select></div>
+      <div><label class="field" for="fLead">Leadership role</label><select id="fLead" class="select"><option value="">None</option>${opt(LEADS, p?.lead)}</select></div>
+      <div><label class="field" for="fBase">Base price (points)</label><input id="fBase" type="number" min="0" class="input" value="${p?.base ?? Math.max(100, S.settings.increment)}"></div>
+      <div><label class="field" for="fTeam">Team (optional, for direct signing)</label><select id="fTeam" class="select"><option value="">Not assigned</option>${S.teams.map(t=>`<option value="${t.id}" ${p?.teamId===t.id&&p.status==='sold'?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div>
+      <div id="priceWrap"><label class="field" for="fPrice">Signed for (points)</label><input id="fPrice" type="number" min="0" class="input" value="${p?.status==='sold'?p.price:''}"></div>
+    </div>
+    ${p?`<p class="text-sm muted">Added ${fmtDate(p.createdAt)} · last edited ${fmtDate(p.updatedAt)}</p>`:''}
+    <p id="pfErr" class="text-sm font-semibold" style="color:var(--red)"></p>
+    <div class="flex justify-end gap-2"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit">${p?'Save changes':'Add player'}</button></div>
+  </form>`, {onMount: m => {
+    const tsel=$('#fTeam',m), pw=$('#priceWrap',m);
+    const sync=()=>pw.style.display = tsel.value ? '' : 'none'; sync(); tsel.onchange=sync;
+    $('#pf',m).onsubmit = e => {
+      e.preventDefault();
+      const name=$('#fName',m).value.trim(), cat=$('#fCat',m).value, lead=$('#fLead',m).value, base=Math.round(Number($('#fBase',m).value)||0), tid=tsel.value, price=Math.round(Number($('#fPrice',m).value)||0);
+      const err = t => $('#pfErr',m).textContent = t;
+      if(!name) return err('Enter the player’s name.');
+      if(base > maxPrice()) return err(`Base price can’t exceed the bid cap of ${pts(maxPrice())}.`);
+      if(tid){
+        if(!price) return err('Enter the points this player was signed for.');
+        if(price > maxPrice()) return err(`No player can cost more than ${pts(maxPrice())} points (25% of the purse).`);
+        const already = (p && p.status==='sold' && p.teamId===tid) ? p.price : 0;
+        if(price - already > remaining(tid)) return err(`${team(tid).name} has only ${pts(remaining(tid)+already)} points available.`);
+      }
+      const now = nowISO();
+      const target = p || {id:uid(), createdAt:now, bids:[], status:'available', price:0, teamId:null};
+      Object.assign(target, {name, category:cat, lead, base, updatedAt:now});
+      if(tid){ Object.assign(target, {status:'sold', teamId:tid, price, soldAt: (p&&p.teamId===tid&&p.soldAt)||now}); }
+      else if(p && p.status==='sold'){ Object.assign(target, {status:'available', teamId:null, price:0, soldAt:null, bids:[]}); }
+      if(lead && target.teamId) S.players.forEach(x => { if(x!==target && x.teamId===target.teamId && x.lead===lead) x.lead=''; });
+      if(!p) S.players.push(target);
+      log(p?`${name} was edited`:`${name} was added as ${cat}`); save(); closeModal(); render(); toast(p?'Changes saved.':'Player added.','ok');
+    };
+  }});
+}
+function bulkForm(){
+  openModal('Add multiple players', `<form id="bf" class="space-y-4">
+    <div class="grid sm:grid-cols-2 gap-4">
+      <div><label class="field" for="bCat">Category</label><select id="bCat" class="select">${CATS.map(c=>`<option ${c===playerTab?'selected':''}>${c}</option>`).join('')}</select></div>
+      <div><label class="field" for="bBase">Base price for all (points)</label><input id="bBase" type="number" min="0" class="input" value="${Math.max(100,S.settings.increment)}"></div>
+    </div>
+    <div><label class="field" for="bNames">Player names, one per line</label>
+    <textarea id="bNames" class="input" rows="8" placeholder="Rohan Patil\nAarav Shetty, Bowler\nKabir Joshi, Wicket-Keeper"></textarea>
+    <p class="text-sm muted mt-2">Add a comma and a category after a name to override the category for that player.</p></div>
+    <p id="bfErr" class="text-sm font-semibold" style="color:var(--red)"></p>
+    <div class="flex justify-end gap-2"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit">Add players</button></div></form>`,
+  {onMount: m => { $('#bf',m).onsubmit = e => {
+    e.preventDefault();
+    const cat=$('#bCat',m).value, base=Math.round(Number($('#bBase',m).value)||0);
+    if(base > maxPrice()) { $('#bfErr',m).textContent = `Base price can’t exceed the bid cap of ${pts(maxPrice())}.`; return; }
+    const lines = $('#bNames',m).value.split('\n').map(l=>l.trim()).filter(Boolean);
+    if(!lines.length){ $('#bfErr',m).textContent = 'Enter at least one name.'; return; }
+    const now = nowISO();
+    lines.forEach(l => {
+      const [n, c] = l.split(',').map(s=>s.trim());
+      const match = c && CATS.find(x => x.toLowerCase().replace(/[^a-z]/g,'')===c.toLowerCase().replace(/[^a-z]/g,''));
+      S.players.push({id:uid(), name:n, category:match||cat, lead:'', base, status:'available', teamId:null, price:0, bids:[], createdAt:now, updatedAt:now});
+    });
+    log(`${lines.length} players added`); save(); closeModal(); render(); toast(`${lines.length} players added.`,'ok');
+  }; }});
+}
+
+/* teams */
+function viewTeams(){
+  return `<div class="space-y-5">
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="flex-1 min-w-[200px]"><h1 class="cond font-extrabold text-4xl leading-none" style="color:var(--navy)">Teams</h1>
+      <p class="muted mt-1">Each team starts with ${pts(S.settings.purse)} points. Share squads with owners and captains as Excel or PDF.</p></div>
+      <div class="flex flex-wrap gap-2">${S.teams.length?'<button class="btn" id="allX">All teams to Excel</button><button class="btn" id="allP">All teams to PDF</button>':''}${isAdmin()?'<button class="btn btn-primary" id="addTBtn">Add team</button>':''}</div>
+    </div>
+    ${S.teams.length ? `<div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">${S.teams.map(teamCard).join('')}</div>` :
+      `<div class="empty"><p class="font-semibold">No teams yet</p><p class="muted text-sm mt-1">${isAdmin()?'Add each franchise with its name, logo and icon.':'The admin hasn’t added teams yet.'}</p></div>`}
+  </div>`;
+}
+function teamCard(t){
+  const sq = squad(t.id), r = remaining(t.id), purse=Number(S.settings.purse), pct=Math.max(0,Math.min(100,r/purse*100));
+  const cap = S.players.find(p=>p.teamId===t.id&&p.status==='sold'&&p.lead==='Captain');
+  return `<article class="card overflow-hidden flex flex-col">
+    <div class="band p-5 flex items-center gap-4">${crest(t,56)}<div class="min-w-0"><h2 class="cond font-bold text-2xl leading-tight truncate">${esc(t.name)}</h2>
+      <p class="text-white/75 text-sm truncate">${t.short?esc(t.short)+' · ':''}${esc(t.owner||'No owner set')}</p></div></div>
+    <div class="p-5 space-y-4 flex-1">
+      <dl class="grid grid-cols-3 gap-2 text-center">
+        <div><dt class="muted text-xs font-semibold">Players</dt><dd class="cond font-bold text-2xl num">${sq.length}</dd></div>
+        <div><dt class="muted text-xs font-semibold">Spent</dt><dd class="cond font-bold text-2xl num">${pts(spent(t.id))}</dd></div>
+        <div><dt class="muted text-xs font-semibold">Remaining</dt><dd class="cond font-bold text-2xl num" style="color:${r<0?'var(--red)':'var(--green)'}">${pts(r)}</dd></div>
+      </dl>
+      <div class="bar ${pct<20?'low':''}"><span style="width:${pct}%"></span></div>
+      <p class="text-sm muted">Mentor: <span style="color:var(--ink)">${esc(t.mentor||'–')}</span> · Captain: <span style="color:var(--ink)">${esc(cap?.name||'–')}</span></p>
+      ${isAdmin()?`<div class="flex items-center gap-3 p-3 rounded-xl" style="background:var(--surface-2)"><button class="switch" role="switch" aria-checked="${!!t.access}" data-access="${t.id}" aria-label="Owner can view squad"></button>
+        <span class="text-sm"><b>Owner squad access</b><br><span class="muted">${t.access?'Owner can view this squad between rounds.':'Owner can’t see the squad yet.'}</span></span></div>`:''}
+    </div>
+    <div class="px-5 pb-5 flex flex-wrap gap-2">
+      <button class="btn btn-primary btn-sm" data-squad="${t.id}">View squad</button>
+      <button class="btn btn-sm" data-tx="${t.id}">Excel</button><button class="btn btn-sm" data-tp="${t.id}">PDF</button>
+      ${isAdmin()?`<span class="flex-1"></span><button class="btn btn-icon" data-tedit="${t.id}" aria-label="Edit ${esc(t.name)}">${svg('edit')}</button><button class="btn btn-icon btn-danger" data-tdel="${t.id}" aria-label="Delete ${esc(t.name)}">${svg('trash')}</button>`:''}
+    </div></article>`;
+}
+function toggleAccess(id){
+  const t=team(id); t.access=!t.access; t.updatedAt=nowISO();
+  log(`${t.name} owner access ${t.access?'opened':'closed'}`); save(); render();
+  toast(t.access?`${t.name}’s owner can now view the squad.`:`Squad access closed for ${t.name}.`, t.access?'ok':'');
+}
+mount.teams = () => {
+  const a=$('#addTBtn'); a && (a.onclick=()=>teamForm());
+  const ax=$('#allX'); ax && (ax.onclick=exportAllXLSX);
+  const ap=$('#allP'); ap && (ap.onclick=exportAllPDF);
+  $$('[data-tx]').forEach(b=>b.onclick=()=>exportTeamXLSX(team(b.dataset.tx)));
+  $$('[data-tp]').forEach(b=>b.onclick=()=>exportTeamPDF(team(b.dataset.tp)));
+  $$('[data-access]').forEach(b=>b.onclick=()=>toggleAccess(b.dataset.access));
+  $$('[data-tedit]').forEach(b=>b.onclick=()=>teamForm(b.dataset.tedit));
+  $$('[data-tdel]').forEach(b=>b.onclick=()=>{
+    const t=team(b.dataset.tdel), n=squad(t.id).length;
+    confirmBox(`Delete <b>${esc(t.name)}</b>?${n?` Its ${n} players go back into the auction pool.`:''}`, 'Delete team', ()=>{
+      S.players.forEach(p=>{ if(p.teamId===t.id){ Object.assign(p,{status:'available',teamId:null,price:0,soldAt:null,bids:[],updatedAt:nowISO()}); } });
+      if(live.teamId===t.id){ live.teamId=null; live.bid=0; live.bids=live.bids.filter(x=>x.teamId!==t.id); }
+      S.users.forEach(u=>{ if(u.teamId===t.id) u.teamId=null; });
+      S.teams=S.teams.filter(x=>x.id!==t.id); log(`${t.name} was deleted`); save(); render(); toast('Team deleted.');
+    });
+  });
+};
+function resizeImage(file){
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onerror = rej;
+    fr.onload = () => { const img = new Image(); img.onerror = rej; img.onload = () => {
+      const s = Math.min(1, 160/Math.max(img.width, img.height)), c=document.createElement('canvas');
+      c.width=Math.round(img.width*s); c.height=Math.round(img.height*s);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height); res(c.toDataURL('image/png'));
+    }; img.src = fr.result; };
+    fr.readAsDataURL(file);
+  });
+}
+function teamForm(id){
+  const t = id ? team(id) : null;
+  let icon = t?.icon || ICONS[S.teams.length % ICONS.length], logo = t?.logo || '';
+  openModal(t?'Edit team':'Add team', `<form id="tf" class="space-y-4">
+    <div class="grid sm:grid-cols-[1fr_120px] gap-4">
+      <div><label class="field" for="tName">Team name</label><input id="tName" class="input" value="${esc(t?.name||'')}"></div>
+      <div><label class="field" for="tShort">Short code</label><input id="tShort" class="input" maxlength="4" value="${esc(t?.short||'')}" placeholder="e.g. CCH"></div>
+      <div><label class="field" for="tOwner">Team owner</label><input id="tOwner" class="input" value="${esc(t?.owner||'')}"></div>
+      <div class="sm:col-span-1"><label class="field" for="tMentor">Mentor</label><input id="tMentor" class="input" value="${esc(t?.mentor||'')}"></div>
+    </div>
+    <div><div class="field">Team icon</div><div class="iconpick" id="iconPick">${ICONS.map(i=>`<button type="button" aria-pressed="${i===icon}" data-icon="${i}" aria-label="Icon ${i}">${i}</button>`).join('')}</div></div>
+    <div><div class="field">Team logo</div>
+      <div class="flex items-center gap-4"><span id="logoPrev">${crest({icon,logo},64)}</span>
+      <label class="btn btn-sm cursor-pointer">Upload logo<input type="file" accept="image/*" id="tLogo" class="sr-only"></label>
+      <button type="button" class="btn btn-sm" id="rmLogo" ${logo?'':'hidden'}>Remove logo</button></div>
+      <p class="text-sm muted mt-2">The logo is used on the squad PDF. Without one, the icon is shown in the app.</p></div>
+    ${t?`<p class="text-sm muted">Added ${fmtDate(t.createdAt)} · last edited ${fmtDate(t.updatedAt)}</p>`:''}
+    <p id="tfErr" class="text-sm font-semibold" style="color:var(--red)"></p>
+    <div class="flex justify-end gap-2"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit">${t?'Save changes':'Add team'}</button></div></form>`,
+  {onMount: m => {
+    const prev = () => { $('#logoPrev',m).innerHTML = crest({icon,logo},64); $('#rmLogo',m).hidden = !logo; };
+    $$('[data-icon]',m).forEach(b => b.onclick = () => { icon=b.dataset.icon; $$('[data-icon]',m).forEach(x=>x.setAttribute('aria-pressed', x===b)); prev(); });
+    $('#tLogo',m).onchange = async e => { const f=e.target.files[0]; if(!f) return; try{ logo = await resizeImage(f); prev(); }catch(_){ toast('That file couldn’t be read as an image.','err'); } };
+    $('#rmLogo',m).onclick = () => { logo=''; prev(); };
+    $('#tf',m).onsubmit = e => {
+      e.preventDefault();
+      const name=$('#tName',m).value.trim();
+      if(!name){ $('#tfErr',m).textContent='Enter the team name.'; return; }
+      if(S.teams.some(x=>x.id!==id && x.name.toLowerCase()===name.toLowerCase())){ $('#tfErr',m).textContent='Another team already has this name.'; return; }
+      const now=nowISO(), target = t || {id:uid(), access:false, createdAt:now};
+      Object.assign(target, {name, short:$('#tShort',m).value.trim().toUpperCase(), owner:$('#tOwner',m).value.trim(), mentor:$('#tMentor',m).value.trim(), icon, logo, updatedAt:now});
+      if(!t) S.teams.push(target);
+      log(t?`${name} was edited`:`${name} joined the auction`); save(); closeModal(); render(); toast(t?'Changes saved.':'Team added.','ok');
+    };
+  }});
+}
+function squadList(t, editable){
+  const sq = squad(t.id);
+  if(!sq.length) return '<p class="muted text-sm py-4">No players bought yet.</p>';
+  return `<div class="scroll-x"><table class="tbl"><thead><tr><th>#</th><th>Player</th><th>Category</th><th>Leadership</th><th class="text-right">Points</th></tr></thead><tbody>
+    ${sq.map((p,i)=>`<tr><td class="num muted">${i+1}</td><td class="font-semibold">${esc(p.name)}</td><td>${catChip(p.category)}</td>
+    <td>${editable?`<select class="select !py-1 !text-sm !w-auto" data-lead="${p.id}" aria-label="Leadership for ${esc(p.name)}"><option value="">–</option>${LEADS.map(l=>`<option ${p.lead===l?'selected':''}>${l}</option>`).join('')}</select>`:(p.lead?esc(p.lead):'<span class="muted">–</span>')}</td>
+    <td class="text-right num font-semibold">${pts(p.price)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+function squadSummary(t){
+  const sq=squad(t.id), counts = CATS.map(c=>`${c} ${sq.filter(p=>p.category===c).length}`).join(' · ');
+  return `<div class="grid grid-cols-3 gap-3 mb-4">
+    <div class="card p-3"><div class="muted text-xs font-semibold">Players</div><div class="cond font-bold text-2xl num">${sq.length}</div></div>
+    <div class="card p-3"><div class="muted text-xs font-semibold">Spent</div><div class="cond font-bold text-2xl num">${pts(spent(t.id))}</div></div>
+    <div class="card p-3"><div class="muted text-xs font-semibold">Remaining</div><div class="cond font-bold text-2xl num" style="color:var(--green)">${pts(remaining(t.id))}</div></div></div>
+    <p class="text-sm muted mb-3">${counts}</p>`;
+}
+function bindLeadSelects(root){
+  $$('[data-lead]',root).forEach(s => s.onchange = () => {
+    const p=player(s.dataset.lead), v=s.value;
+    if(v) S.players.forEach(x=>{ if(x!==p && x.teamId===p.teamId && x.status==='sold' && x.lead===v) x.lead=''; });
+    p.lead=v; p.updatedAt=nowISO(); log(`${p.name} ${v?'named '+v:'leadership cleared'}`); save();
+    if($('#modalRoot').innerHTML) openSquad(p.teamId); else render();
+  });
+}
+function openSquad(id){
+  const t=team(id); if(!t) return;
+  if(isOwner() && (!t.access || S.ui.ownerTeam!==id)) return;
+  openModal(`${crest(t,32)} <span class="align-middle ml-1">${esc(t.name)}</span>`, `${squadSummary(t)}${squadList(t, isAdmin())}
+    <div class="flex flex-wrap gap-2 mt-5"><button class="btn" id="sqX">Download Excel</button><button class="btn" id="sqP">Download PDF</button>
+    ${isAdmin()?`<span class="flex-1"></span><button class="btn ${t.access?'':'btn-primary'}" id="sqAcc">${t.access?'Close owner access':'Give owner access'}</button>`:''}</div>`,
+  {wide:true, onMount: m => {
+    $('#sqX',m).onclick=()=>exportTeamXLSX(t); $('#sqP',m).onclick=()=>exportTeamPDF(t);
+    const a=$('#sqAcc',m); a && (a.onclick=()=>{ toggleAccess(t.id); openSquad(t.id); });
+    bindLeadSelects(m);
+  }});
+}
+
+/* owner view */
+function viewMyTeam(){
+  const t = team(S.ui.ownerTeam);
+  if(!t) return `<div class="empty mt-6 max-w-xl mx-auto"><p class="font-semibold">Your account isn’t linked to a team</p><p class="muted text-sm mt-1">Ask the auction admin to link your sign-in to your team from the Users page.</p><a href="#auction" class="btn btn-primary mt-4">Follow the auction</a></div>`;
+  if(!t.access) return `<div class="card p-8 max-w-xl mx-auto mt-6 text-center">
+    <div class="mx-auto w-14 h-14 rounded-full grid place-items-center" style="background:var(--surface-2)">${svg('lock','w-7 h-7').replace('<svg','<svg style="width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8"')}</div>
+    <h1 class="cond font-extrabold text-3xl mt-4" style="color:var(--navy)">Squad access is closed</h1>
+    <p class="muted mt-2">The auction admin hasn’t opened ${esc(t.name)}’s squad for viewing yet. You can still follow the bidding in the auction room.</p>
+    <a href="#auction" class="btn btn-primary mt-5">Go to the auction room</a></div>`;
+  return `<div class="space-y-5">
+    <section class="card band p-6 flex flex-wrap items-center gap-5">${crest(t,72)}<div class="flex-1 min-w-0">
+      <h1 class="cond font-extrabold text-4xl leading-none">${esc(t.name)}</h1><p class="text-white/80 mt-1">Owner ${esc(t.owner||'–')} · Mentor ${esc(t.mentor||'–')}</p></div>
+      <div class="flex gap-2"><button class="btn" id="myX">Download Excel</button><button class="btn" id="myP">Download PDF</button></div></section>
+    <section class="card p-5">${squadSummary(t)}${squadList(t,false)}</section></div>`;
+}
+mount.myteam = () => { const t=team(S.ui.ownerTeam); const x=$('#myX'),p=$('#myP'); x&&(x.onclick=()=>exportTeamXLSX(t)); p&&(p.onclick=()=>exportTeamPDF(t)); };
+
+/* sold */
+let soldTeam = 'all';
+function viewSold(){
+  let sold = S.players.filter(p=>p.status==='sold').sort((a,b)=>(b.soldAt||'').localeCompare(a.soldAt||''));
+  const list = soldTeam==='all' ? sold : sold.filter(p=>p.teamId===soldTeam);
+  return `<div class="space-y-5">
+    <div><h1 class="cond font-extrabold text-4xl leading-none" style="color:var(--navy)">Sold players</h1>
+    <p class="muted mt-1">${canRun()?'Select a player to see how the bidding went.':'Every player sold so far and the team that bought them.'}</p></div>
+    <div class="flex flex-wrap gap-2"><button class="chip" style="cursor:pointer;${soldTeam==='all'?'background:var(--navy);color:#fff;border-color:var(--navy)':''}" data-steam="all">All teams · ${sold.length}</button>
+      ${S.teams.map(t=>`<button class="chip" style="cursor:pointer;${soldTeam===t.id?'background:var(--navy);color:#fff;border-color:var(--navy)':''}" data-steam="${t.id}">${esc(t.icon||'')} ${esc(t.name)} · ${squad(t.id).length}</button>`).join('')}</div>
+    <section class="card">${list.length?`<div class="scroll-x"><table class="tbl"><thead><tr><th>Player</th><th>Category</th><th>Team</th><th class="text-right">Base</th><th class="text-right">Sold for</th><th>Sold on</th></tr></thead><tbody>
+      ${list.map(p=>{const t=team(p.teamId);return `<tr class="${canRun()?'clickable':''}" ${canRun()?`data-sdetail="${p.id}" tabindex="0"`:''}>
+        <td><div class="flex items-center gap-3"><span class="avatar">${esc(initials(p.name))}</span><span class="font-semibold">${esc(p.name)}</span> ${leadChip(p.lead)}</div></td>
+        <td>${catChip(p.category)}</td><td><div class="flex items-center gap-2">${crest(t,26)}<span>${esc(t?.name)}</span></div></td>
+        <td class="text-right num muted">${pts(p.base)}</td><td class="text-right num font-semibold">${pts(p.price)}</td><td class="text-sm muted whitespace-nowrap">${fmtDate(p.soldAt)}</td></tr>`;}).join('')}
+      </tbody></table></div>`:'<p class="p-6 muted">No players sold yet. Sales show up here as soon as the hammer falls.</p>'}</section></div>`;
+}
+mount.sold = () => {
+  $$('[data-steam]').forEach(b=>b.onclick=()=>{ soldTeam=b.dataset.steam; render(); });
+  $$('[data-sdetail]').forEach(r=>{ r.onclick=()=>soldDetails(r.dataset.sdetail); r.onkeydown=e=>{ if(e.key==='Enter') soldDetails(r.dataset.sdetail); }; });
+};
+function soldDetails(id){
+  if(!canRun()) return;
+  const p=player(id), t=team(p.teamId), bids=p.bids||[];
+  const teamsIn = new Set(bids.map(b=>b.teamId)).size;
+  openModal('Sale details', `<div class="flex items-center gap-4 mb-5"><span class="avatar" style="width:56px;height:56px;font-size:18px">${esc(initials(p.name))}</span>
+    <div><div class="cond font-extrabold text-3xl leading-none">${esc(p.name)}</div><div class="mt-1 flex gap-2">${catChip(p.category)} ${p.lead?`<span class="chip lead">${esc(p.lead)}</span>`:''}</div></div></div>
+    <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+      <div class="card p-3"><dt class="muted text-xs font-semibold">Bought by</dt><dd class="font-semibold mt-1 flex items-center gap-2">${crest(t,22)}${esc(t?.name)}</dd></div>
+      <div class="card p-3"><dt class="muted text-xs font-semibold">Sold for</dt><dd class="cond font-bold text-2xl num">${pts(p.price)}</dd></div>
+      <div class="card p-3"><dt class="muted text-xs font-semibold">Base price</dt><dd class="cond font-bold text-2xl num">${pts(p.base)}</dd></div>
+      <div class="card p-3"><dt class="muted text-xs font-semibold">Bids</dt><dd class="cond font-bold text-2xl num">${bids.length}<span class="text-sm muted font-sans font-semibold"> from ${teamsIn} teams</span></dd></div>
+    </dl>
+    <p class="text-sm muted mb-3">Sold on ${fmtDate(p.soldAt)}${bids.length?'':' by direct signing'}.</p>
+    ${bids.length?`<div class="field">Bidding, first to last</div><ol class="space-y-2">${bids.map((b,i)=>`<li class="flex items-center gap-3 text-sm"><span class="num muted w-6">${i+1}</span>${crest(team(b.teamId),24)}<span class="flex-1">${esc(team(b.teamId)?.name||'Removed team')}</span><span class="muted text-xs">${new Date(b.at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</span><span class="num font-semibold w-20 text-right">${pts(b.amount)}</span></li>`).join('')}</ol>`:''}
+    ${isAdmin()?`<div class="flex justify-end mt-6"><button class="btn btn-danger" id="undoSale">Undo this sale</button></div>`:''}`,
+  {wide:true, onMount: m => { const u=$('#undoSale',m); u && (u.onclick=()=>confirmBox(`Return <b>${esc(p.name)}</b> to the auction pool? ${esc(t?.name)} gets ${pts(p.price)} points back.`, 'Undo sale', ()=>{
+    Object.assign(p,{status:'available',teamId:null,price:0,soldAt:null,bids:[],updatedAt:nowISO()}); log(`Sale of ${p.name} was undone`); save(); render(); toast('Sale undone. The player is back in the pool.');
+  })); }});
+}
+
+/* people */
+function viewPeople(){
+  const col = (title, items, empty) => `<section class="card p-5"><h2 class="panel-title mb-3">${title}</h2>${items.length?`<ul class="space-y-2.5">${items.join('')}</ul>`:`<p class="muted text-sm">${empty}</p>`}</section>`;
+  return `<div class="space-y-5">
+    <div><h1 class="cond font-extrabold text-4xl leading-none" style="color:var(--navy)">People in this auction</h1>
+    <p class="muted mt-1">${esc(S.settings.title)}</p></div>
+    <div class="grid md:grid-cols-3 gap-5">
+      ${col('Auction head', S.settings.head?[`<li class="flex items-center gap-3"><span class="avatar">${esc(initials(S.settings.head))}</span><span class="font-semibold">${esc(S.settings.head)}</span></li>`]:[], isAdmin()?'Set the auction head in Setup.':'Not set yet.')}
+      ${col('Team owners', S.teams.filter(t=>t.owner).map(t=>`<li class="flex items-center gap-3">${crest(t,32)}<span><span class="block font-semibold">${esc(t.owner)}</span><span class="muted text-xs">${esc(t.name)}</span></span></li>`), 'Add owners when editing a team.')}
+      ${col('Mentors', S.teams.filter(t=>t.mentor).map(t=>`<li class="flex items-center gap-3">${crest(t,32)}<span><span class="block font-semibold">${esc(t.mentor)}</span><span class="muted text-xs">${esc(t.name)}</span></span></li>`), 'Add mentors when editing a team.')}
+    </div>
+    <h2 class="panel-title pt-2">Players by category</h2>
+    <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-5">${CATS.map(c=>{ const ps=S.players.filter(p=>p.category===c);
+      return `<section class="card p-5"><div class="flex items-center justify-between mb-3">${catChip(c)}<span class="muted text-sm num">${ps.length}</span></div>
+      ${ps.length?`<ul class="space-y-2">${ps.map(p=>`<li class="flex items-center justify-between gap-2 text-sm"><span class="truncate"><span class="font-semibold">${esc(p.name)}</span> ${leadChip(p.lead)}</span><span class="muted text-xs whitespace-nowrap">${p.status==='sold'?esc(team(p.teamId)?.short||team(p.teamId)?.name):p.status==='unsold'?'Unsold':'Available'}</span></li>`).join('')}</ul>`:'<p class="muted text-sm">None yet.</p>'}</section>`;}).join('')}</div>
+  </div>`;
+}
+
+/* setup */
+function viewSetup(){
+  const s = S.settings, custom = !PRESETS.includes(Number(s.purse));
+  const over = S.teams.filter(t=>remaining(t.id)<0);
+  return `<div class="space-y-5 max-w-4xl">
+    <div><h1 class="cond font-extrabold text-4xl leading-none" style="color:var(--navy)">Auction setup</h1><p class="muted mt-1">Only the admin can change these.</p></div>
+    <form id="sf" class="space-y-5">
+    <section class="card p-5 grid sm:grid-cols-2 gap-4">
+      <div><label class="field" for="sTitle">Auction name</label><input id="sTitle" class="input" value="${esc(s.title)}"></div>
+      <div><label class="field" for="sHead">Auction head</label><input id="sHead" class="input" value="${esc(s.head)}" placeholder="Who runs this auction"></div>
+    </section>
+    <section class="card p-5">
+      <h2 class="panel-title">Points per team</h2>
+      <p class="muted text-sm mt-1 mb-4">Every team gets the same purse. The most any one player can sell for is a quarter of it.</p>
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2" id="presetRow">
+        ${PRESETS.map(v=>`<button type="button" class="preset" data-preset="${v}" aria-pressed="${Number(s.purse)===v}"><span class="cond font-bold text-2xl num block">${pts(v)}</span><span class="text-xs opacity-80">cap ${pts(v/4)}</span></button>`).join('')}
+        <button type="button" class="preset" data-preset="custom" aria-pressed="${custom}"><span class="cond font-bold text-2xl block">Custom</span><span class="text-xs opacity-80">your amount</span></button>
+      </div>
+      <div class="mt-4 grid sm:grid-cols-2 gap-4 items-end">
+        <div><label class="field" for="sPurse">Purse per team (points)</label><input id="sPurse" type="number" min="1000" step="500" class="input" value="${s.purse}"></div>
+        <p class="text-sm" id="capNote">Highest allowed bid: <b class="num">${pts(maxPrice())}</b> points</p>
+      </div>
+      ${over.length?`<p class="mt-3 text-sm font-semibold" style="color:var(--red)">${over.map(t=>esc(t.name)).join(', ')} already spent more than this purse.</p>`:''}
+    </section>
+    <section class="card p-5 grid sm:grid-cols-2 gap-4">
+      <div><label class="field" for="sTimer">Default bid time (seconds)</label><input id="sTimer" type="number" min="5" max="600" class="input" value="${s.timer}"><p class="text-sm muted mt-1">The auctioneer can change it for each bidding session.</p></div>
+      <div><label class="field" for="sInc">Bid increment (points)</label><input id="sInc" type="number" min="1" class="input" value="${s.increment}"></div>
+      <div class="sm:col-span-2 flex items-center gap-3"><button type="button" class="switch" role="switch" id="sRestart" aria-checked="${!!s.restartOnBid}" aria-label="Restart the clock on every bid"></button><span class="text-sm">Restart the clock on every new bid</span></div>
+    </section>
+    <div class="flex gap-2"><button class="btn btn-primary" type="submit">Save settings</button></div>
+    </form>
+    <section class="card p-5">
+      <h2 class="panel-title mb-1">Data</h2>
+      <p class="muted text-sm mb-4">Everything is stored in this browser.</p>
+      <div class="flex flex-wrap gap-2"><button class="btn" id="loadSample">Load a sample auction</button>
+      <button class="btn btn-danger" id="resetRes">Reset auction results</button><button class="btn btn-danger" id="wipe">Delete everything</button></div>
+    </section></div>`;
+}
+mount.setup = () => {
+  const purse=$('#sPurse');
+  const upd=()=>{ $('#capNote').innerHTML=`Highest allowed bid: <b class="num">${pts(Math.floor((Number(purse.value)||0)*.25))}</b> points`; $$('[data-preset]').forEach(b=>b.setAttribute('aria-pressed', b.dataset.preset==='custom' ? !PRESETS.includes(Number(purse.value)) : Number(b.dataset.preset)===Number(purse.value))); };
+  purse.oninput=upd;
+  $$('[data-preset]').forEach(b=>b.onclick=()=>{ if(b.dataset.preset==='custom'){ purse.focus(); purse.select(); } else { purse.value=b.dataset.preset; } upd(); });
+  $('#sRestart').onclick=e=>e.currentTarget.setAttribute('aria-checked', e.currentTarget.getAttribute('aria-checked')!=='true');
+  $('#sf').onsubmit=e=>{
+    e.preventDefault();
+    const p=Math.round(Number(purse.value)), t=Math.round(Number($('#sTimer').value)), inc=Math.round(Number($('#sInc').value));
+    if(!(p>=1000)) return toast('Set a purse of at least 1,000 points.','err');
+    if(!(t>=5&&t<=600)) return toast('Bid time must be between 5 and 600 seconds.','err');
+    if(!(inc>=1)) return toast('Bid increment must be at least 1 point.','err');
+    const changed = p!==Number(S.settings.purse);
+    Object.assign(S.settings,{title:$('#sTitle').value.trim()||'Cricket auction', head:$('#sHead').value.trim(), purse:p, timer:t, increment:inc, restartOnBid:$('#sRestart').getAttribute('aria-checked')==='true'});
+    if(!live.playerId || live.result){ live.duration=t; live.remainingMs=t*1000; }
+    if(changed) log(`Purse set to ${pts(p)} points per team`);
+    save(); render(); toast('Settings saved.','ok');
+  };
+  $('#loadSample').onclick=loadSample;
+  $('#resetRes').onclick=()=>confirmBox('Return every player to the pool and clear all sales? Teams, players and settings stay.','Reset results',()=>{
+    S.players.forEach(p=>Object.assign(p,{status:'available',teamId:null,price:0,soldAt:null,bids:[],updatedAt:nowISO()}));
+    live={...live,playerId:null,running:false,bid:0,teamId:null,bids:[],result:null}; log('Auction results were reset'); save(); render(); toast('Results reset.');
+  });
+  $('#wipe').onclick=()=>confirmBox('Delete all teams, players, settings and activity from this browser? Sign-in accounts are kept. This can’t be undone.','Delete everything',()=>{
+    const keepUsers=S.users.map(u=>({...u,teamId:null})), keepUi=S.ui; S=defaultState(); S.users=keepUsers; S.ui=keepUi; live={playerId:null,duration:S.settings.timer,running:false,endAt:0,remainingMs:S.settings.timer*1000,bid:0,teamId:null,bids:[],result:null}; save(); location.hash='home'; render(); toast('Everything deleted.');
+  });
+};
+
+function loadSample(){
+  const go=async()=>{
+    const now=nowISO();
+    S.settings = {...S.settings, title:'Weekend Premier League 2026', head:'Sameer Kulkarni', purse:15000, timer:30, increment:100};
+    S.teams = [
+      {name:'Coastal Chargers',short:'CCH',owner:'Anil Deshmukh',mentor:'Vikram Rao',icon:'⚡'},
+      {name:'Highland Hawks',short:'HHK',owner:'Priya Menon',mentor:'Rakesh Iyer',icon:'🦅'},
+      {name:'Riverside Rhinos',short:'RRH',owner:'Farhan Qureshi',mentor:'Deepak Nair',icon:'🐘'},
+      {name:'Desert Falcons',short:'DFC',owner:'Neha Bhatia',mentor:'Suresh Pillai',icon:'🔥'}
+    ].map(t=>({...t,id:uid(),logo:'',access:false,createdAt:now,updatedAt:now}));
+    const list = [['Arjun Mehta','Batter',800],['Rohit Sawant','Batter',600],['Ishaan Kapoor','Batter',500],['Yash Gaikwad','Batter',400],['Kunal Rane','Batter',300],
+      ['Varun Chavan','Bowler',700],['Aditya Pawar','Bowler',500],['Siddharth Jain','Bowler',400],['Manish Thakur','Bowler',300],['Omkar Shinde','Bowler',300],
+      ['Harsh Vora','All-rounder',900],['Nikhil Joshi','All-rounder',700],['Pranav Desai','All-rounder',500],['Tejas More','All-rounder',400],
+      ['Rahul Naik','Wicket-Keeper',700],['Sahil Bhosale','Wicket-Keeper',500],['Aman Gupta','Wicket-Keeper',300],['Dev Salunkhe','Batter',200],['Kiran Patil','Bowler',200],['Mihir Shah','All-rounder',300]];
+    S.players = list.map(([name,category,base])=>({id:uid(),name,category,base,lead:'',status:'available',teamId:null,price:0,bids:[],createdAt:now,updatedAt:now}));
+    S.activity=[]; log('Sample auction loaded');
+    live={playerId:null,duration:30,running:false,endAt:0,remainingMs:30000,bid:0,teamId:null,bids:[],result:null};
+    let creds=[];
+    try{ creds = await sampleAccounts(); }catch(e){ toast('Sample sign-ins couldn’t be created on this page.','err'); }
+    save(); location.hash='home'; render(); toast('Sample auction loaded.','ok');
+    if(creds.length) openModal('Sample sign-ins', `<p class="text-sm muted mb-4">These accounts were added so you can try each role. Change or delete them on the Users page before a real auction.</p>
+      <div class="scroll-x"><table class="tbl"><thead><tr><th>Role</th><th>Name</th><th>Username</th><th>Password</th></tr></thead><tbody>
+      ${creds.map(c=>`<tr><td>${ROLE_NAME[c.role]}</td><td>${esc(c.name)}${c.teamId?`<div class="muted text-xs">${esc(team(c.teamId)?.name)}</div>`:''}</td><td class="font-semibold">${esc(c.username)}</td><td class="font-semibold">${esc(c.pw)}</td></tr>`).join('')}
+      </tbody></table></div><div class="flex justify-end mt-5"><button class="btn btn-primary" data-close>Got it</button></div>`);
+  };
+  if(S.teams.length||S.players.length) confirmBox('Replace your current teams and players with the sample auction?','Load sample',go,false); else go();
+}
+
+async function sampleAccounts(){
+  const list = [{name:'Kavya Iyer', username:'auctioneer', role:'auctioneer', teamId:null, pw:'auction123'},
+    ...S.teams.map(t=>({name:t.owner, username:'owner.'+t.short.toLowerCase(), role:'owner', teamId:t.id, pw:'owner123'}))];
+  const names = new Set(list.map(x=>x.username)), self = me();
+  S.users = S.users.filter(u => !names.has(u.username) || (self && u.id===self.id));
+  for(const a of list){ if(S.users.some(u=>u.username===a.username)) continue; S.users.push(await makeUser(a)); }
+  return list.filter(a => S.users.some(u=>u.username===a.username && (!self || u.id!==self.id)));
+}
+
+/* landing */
+function viewLanding(){
+  const feats = [
+    ['gavel','A bid clock everyone can see','Set the bid time for each session. The clock restarts on every bid, and the player is stamped sold the moment it runs out.'],
+    ['shield','Purses that police themselves','Give every team 15,000 to 60,000 points. No team can overspend, and no player can go for more than a quarter of the purse.'],
+    ['player','Players sorted the way you think','Batters, bowlers, all-rounders and keepers each get their own tab, with captains and vice-captains marked.'],
+    ['tag','Squads that build themselves','Every sale drops the player into the buying team’s list in the order they were won, with points left shown alongside.'],
+    ['file','Squad sheets in Excel and PDF','Send owners and captains their full squad with each player’s price and the team’s remaining points.'],
+    ['lock','The right view for every seat','Admins set up the auction, auctioneers run the bidding, and owners see their squad when the admin opens access.']
+  ];
+  const steps = [
+    ['Set the stage','Name the auction, pick the purse and bid time, and add teams with their logos, owners and mentors.'],
+    ['Fill the pool','Add players one by one or paste a whole list, sorted into batters, bowlers, all-rounders and keepers.'],
+    ['Bring down the gavel','Put each player on the block, take bids from the teams, and let the clock call the sale.']
+  ];
+  const roles = [
+    ['Admin',['Sets up teams, players, purses and bid rules','Creates sign-ins for auctioneers and team owners','Opens squad access to owners between rounds']],
+    ['Auctioneer',['Brings players up and takes bids from each team','Sets the bid time for every session','Reviews how each sale was won']],
+    ['Team owner',['Follows the bidding as it happens','Sees their squad and points left once access is open','Downloads the squad as Excel or PDF']]
+  ];
+  return `<header class="land-nav"><div class="max-w-[1200px] mx-auto px-5 md:px-8 py-3 flex items-center gap-4">
+    <span class="cond font-extrabold text-[28px] leading-none" style="color:var(--navy)">Gavel<span style="color:var(--accent)">XI</span></span>
+    <nav class="hidden md:flex gap-6 ml-8" aria-label="Page sections"><button data-jump="features">Features</button><button data-jump="how">How it works</button><button data-jump="roles">Who it’s for</button></nav>
+    <span class="flex-1"></span>
+    <button class="btn btn-icon" id="landTheme" aria-label="Switch colour theme">${svg('moon')}</button>
+    <a href="#login" class="btn btn-primary">Sign in</a></div></header>
+
+  <section class="band"><div class="max-w-[1200px] mx-auto px-5 md:px-8 py-14 md:py-20 grid lg:grid-cols-[1.1fr_.9fr] gap-12 items-center">
+    <div>
+      <h1 class="hero-title">Run your player auction like match day.</h1>
+      <p class="mt-6 text-lg text-white/85 max-w-[34em] leading-relaxed">Put players under the hammer with a live bid clock, keep every team’s purse in check, and hand owners their squad sheets the moment bidding ends.</p>
+      <div class="mt-8 flex flex-wrap gap-3"><a href="#login" class="btn btn-accent !px-5 !py-3 !text-base">Sign in to your auction</a>
+      <button class="btn !px-5 !py-3 !text-base" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.45)" data-jump="how">See how it works</button></div>
+    </div>
+    <div class="lot" aria-hidden="true">
+      <div class="band px-6 py-5"><div class="flex items-center gap-2"><span class="chip" data-cat="All-rounder">All-rounder</span><span class="text-white/75 text-sm ml-auto">Base price 900</span></div>
+        <div class="stage-name mt-2" style="font-size:46px">Harsh Vora</div></div>
+      <div class="p-6 relative"><div class="stamp sold" style="font-size:56px">Sold out</div>
+        <div class="flex items-center gap-5"><div class="flex-1 min-w-0"><div class="muted text-sm font-semibold">Final price</div>
+          <div class="bid-big" style="color:var(--navy);font-size:78px">3,200</div>
+          <div class="flex items-center gap-2 mt-2"><span class="crest" style="width:30px;height:30px;font-size:15px">🦅</span><span class="font-semibold">Highland Hawks</span></div></div>
+          <div class="ring" style="width:116px;height:116px"><svg viewBox="0 0 140 140"><circle class="track" cx="70" cy="70" r="62"/></svg><div class="center"><div><div class="secs" style="font-size:40px">0</div><div class="muted text-xs font-semibold">seconds</div></div></div></div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-6 text-sm">
+          ${[['⚡','Chargers','9,400'],['🦅','Hawks','11,800'],['🐘','Rhinos','12,600']].map(([i,n,v])=>`<div class="rounded-xl p-3" style="background:var(--surface-2)"><div class="font-semibold">${i} ${n}</div><div class="muted text-xs mt-0.5">${v} left</div></div>`).join('')}
+        </div></div>
+    </div></div></section>
+
+  <section id="features" class="max-w-[1200px] mx-auto px-5 md:px-8 py-16 md:py-24">
+    <h2 class="cond font-extrabold text-4xl md:text-5xl leading-none max-w-[15em]" style="color:var(--navy)">Everything the auction table needs, and nothing it doesn’t.</h2>
+    <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-x-12 gap-y-12 mt-14">
+      ${feats.map(([ic,t,d])=>`<div><div class="feat-icon">${svg(ic)}</div><h3 class="font-bold text-lg mt-4">${t}</h3><p class="muted mt-2 leading-relaxed">${d}</p></div>`).join('')}
+    </div></section>
+
+  <section id="how" style="background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
+    <div class="max-w-[1200px] mx-auto px-5 md:px-8 py-16 md:py-24">
+      <h2 class="cond font-extrabold text-4xl md:text-5xl leading-none" style="color:var(--navy)">From empty sheet to full squads in three steps</h2>
+      <ol class="grid md:grid-cols-3 gap-10 mt-14">${steps.map(([t,d],i)=>`<li class="border-t-4 pt-5" style="border-color:var(--navy)"><div class="step-num">${i+1}</div><h3 class="font-bold text-xl mt-3">${t}</h3><p class="muted mt-2 leading-relaxed">${d}</p></li>`).join('')}</ol>
+    </div></section>
+
+  <section id="roles" class="max-w-[1200px] mx-auto px-5 md:px-8 py-16 md:py-24">
+    <h2 class="cond font-extrabold text-4xl md:text-5xl leading-none" style="color:var(--navy)">One auction, three ways in</h2>
+    <p class="muted mt-3 max-w-[40em]">Everyone signs in with their own username and password, and only sees what their role needs.</p>
+    <div class="grid md:grid-cols-3 gap-5 mt-10">${roles.map(([r,items],i)=>`<div class="card p-6" ${i===0?'style="border-color:var(--navy);border-width:2px"':''}>
+      <h3 class="cond font-bold text-3xl leading-none">${r}</h3>
+      <ul class="mt-5 space-y-3">${items.map(x=>`<li class="flex gap-3"><span class="mt-2 w-1.5 h-1.5 rounded-full flex-shrink-0" style="background:var(--accent)"></span><span>${x}</span></li>`).join('')}</ul>
+      <a href="#login" class="btn mt-6" data-role="${['admin','auctioneer','owner'][i]}">Sign in as ${r.toLowerCase()}</a></div>`).join('')}</div>
+  </section>
+
+  <section class="band"><div class="max-w-[1200px] mx-auto px-5 md:px-8 py-14 flex flex-wrap items-center gap-6">
+    <h2 class="cond font-extrabold text-4xl md:text-5xl leading-none flex-1 min-w-[260px]">Auction day starts here.</h2>
+    <a href="#login" class="btn btn-accent !px-6 !py-3 !text-base">Sign in</a></div></section>
+  <footer class="max-w-[1200px] mx-auto px-5 md:px-8 py-8 text-sm muted flex flex-wrap gap-2 justify-between" style="padding-bottom:calc(env(safe-area-inset-bottom,0px) + 32px)">
+    <span><b style="color:var(--ink)">GavelXI</b>, a cricket auction manager</span><span>Accounts and auction data are kept in the browser you use.</span></footer>`;
+}
+mount.welcome = () => {
+  $('#landTheme').onclick = toggleTheme;
+  $$('[data-role]').forEach(a => a.addEventListener('click', () => { loginRole = a.dataset.role; }));
+};
+
+/* login */
+let loginRole = 'admin', loginFails = 0, lockUntil = 0;
+function viewLogin(){
+  const first = !S.users.length;
+  const brand = `<span class="cond font-extrabold text-[34px] leading-none">Gavel<span style="color:var(--accent)">XI</span></span>`;
+  const form = first ? `
+    <h1 class="cond font-extrabold text-4xl leading-none" style="color:var(--navy)">Create the admin account</h1>
+    <p class="muted mt-2">There are no accounts in this browser yet. The admin sets up the auction and creates sign-ins for auctioneers and team owners.</p>
+    <form id="fr" class="mt-6 space-y-4" novalidate>
+      <div><label class="field" for="rName">Your name</label><input id="rName" class="input" autocomplete="name"></div>
+      <div><label class="field" for="rUser">Username</label><input id="rUser" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="e.g. admin"></div>
+      <div class="grid sm:grid-cols-2 gap-4"><div><label class="field" for="rPass">Password</label><input id="rPass" type="password" class="input" autocomplete="new-password"></div>
+      <div><label class="field" for="rPass2">Repeat password</label><input id="rPass2" type="password" class="input" autocomplete="new-password"></div></div>
+      <p class="text-sm muted">Usernames use 3 to 30 lowercase letters, numbers, dots, dashes or underscores. Passwords need at least 6 characters.</p>
+      <p id="rErr" role="alert" class="text-sm font-semibold" style="color:var(--red)"></p>
+      <button class="btn btn-primary w-full !py-3" type="submit">Create admin account</button>
+    </form>` : `
+    <h1 class="cond font-extrabold text-4xl leading-none" style="color:var(--navy)">Sign in</h1>
+    <p class="muted mt-2">Choose your role, then enter the username and password from your auction admin.</p>
+    <form id="lf" class="mt-6 space-y-4" novalidate>
+      <div class="seg" role="group" aria-label="Sign in as">${Object.entries(ROLE_NAME).map(([k,v])=>`<button type="button" data-lrole="${k}" aria-pressed="${loginRole===k}">${v}</button>`).join('')}</div>
+      <div><label class="field" for="lUser">Username</label><input id="lUser" class="input" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+      <div><label class="field" for="lPass">Password</label><div class="relative"><input id="lPass" type="password" class="input" style="padding-right:64px" autocomplete="current-password">
+        <button type="button" id="lShow" class="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold" style="color:var(--navy)" aria-label="Show password">Show</button></div></div>
+      <p id="lErr" role="alert" class="text-sm font-semibold" style="color:var(--red)"></p>
+      <button class="btn btn-primary w-full !py-3" type="submit" id="lBtn">Sign in as ${ROLE_NAME[loginRole].toLowerCase()}</button>
+      <p class="text-sm muted">Forgot your password? Your auction admin can set a new one from the Users page.</p>
+    </form>`;
+  return `<div class="grid lg:grid-cols-2" style="min-height:100vh">
+    <aside class="band hidden lg:flex flex-col justify-between p-12">
+      <a href="#welcome" style="color:#fff;text-decoration:none">${brand}</a>
+      <div><p class="hero-title" style="font-size:64px">Bids, purses and squads in one place.</p>
+      <p class="text-white/80 mt-5 max-w-[28em]">Admins run the setup, auctioneers run the room, and owners follow every bid for their team.</p></div>
+      <p class="text-white/60 text-sm">Accounts are kept in this browser.</p>
+    </aside>
+    <div class="flex flex-col p-5 md:p-10" style="padding-bottom:calc(env(safe-area-inset-bottom,0px) + 32px)">
+      <div class="flex items-center justify-between"><a href="#welcome" class="text-sm font-semibold" style="color:var(--navy)">Back to home</a>
+        <span class="lg:hidden" style="color:var(--navy)">${brand}</span></div>
+      <div class="flex-1 flex items-center justify-center py-8"><div class="w-full max-w-md">${form}</div></div>
+    </div></div>`;
+}
+const cryptoMsg = 'Sign-in needs a secure page. Open GavelXI from its https link.';
+mount.login = () => {
+  const fr = $('#fr');
+  if(fr){
+    $('#rName').focus();
+    fr.onsubmit = async e => {
+      e.preventDefault();
+      const err = t => $('#rErr').textContent = t;
+      const name=$('#rName').value.trim(), username=$('#rUser').value.trim().toLowerCase(), pw=$('#rPass').value, pw2=$('#rPass2').value;
+      if(!name) return err('Enter your name.');
+      if(!validUsername(username)) return err('Use 3 to 30 lowercase letters, numbers, dots, dashes or underscores for the username.');
+      if(pw.length<6) return err('Use a password with at least 6 characters.');
+      if(pw!==pw2) return err('The two passwords don’t match.');
+      try{ const u = await makeUser({name, username, role:'admin', pw}); S.users.push(u); log(`${name} created the admin account`); toast('Admin account created.','ok'); startSession(u); }
+      catch(_){ err(cryptoMsg); }
+    };
+    return;
+  }
+  $$('[data-lrole]').forEach(b => b.onclick = () => {
+    loginRole = b.dataset.lrole;
+    $$('[data-lrole]').forEach(x => x.setAttribute('aria-pressed', x===b));
+    $('#lBtn').textContent = `Sign in as ${ROLE_NAME[loginRole].toLowerCase()}`; $('#lErr').textContent='';
+  });
+  $('#lShow').onclick = e => { const i=$('#lPass'), show=i.type==='password'; i.type=show?'text':'password'; e.currentTarget.textContent=show?'Hide':'Show'; e.currentTarget.setAttribute('aria-label', show?'Hide password':'Show password'); };
+  $('#lUser').focus();
+  $('#lf').onsubmit = async e => {
+    e.preventDefault();
+    const err = t => $('#lErr').textContent = t;
+    if(Date.now() < lockUntil) return err(`Too many attempts. Try again in ${Math.ceil((lockUntil-Date.now())/1000)} seconds.`);
+    const username=$('#lUser').value.trim().toLowerCase(), pw=$('#lPass').value;
+    if(!username || !pw) return err('Enter your username and password.');
+    const u = S.users.find(x => x.username===username);
+    let ok = false;
+    try{ ok = !!u && (await hashPw(pw, u.salt))===u.hash; }catch(_){ return err(cryptoMsg); }
+    if(!ok){
+      loginFails++;
+      if(loginFails>=5){ lockUntil = Date.now()+30000; loginFails=0; return err('Too many attempts. Try again in 30 seconds.'); }
+      return err('That username and password don’t match.');
+    }
+    if(u.active===false) return err('This account is switched off. Ask your auction admin to turn it back on.');
+    if(u.role!==loginRole) return err(`This is a ${ROLE_NAME[u.role].toLowerCase()} account. Choose ${ROLE_NAME[u.role]} above, then sign in.`);
+    loginFails = 0; startSession(u);
+  };
+};
+
+/* account */
+function accountModal(){
+  const u = me(); if(!u) return;
+  const tm = team(u.teamId);
+  openModal('Your account', `<div class="flex items-center gap-4 mb-5"><span class="avatar" style="width:52px;height:52px;font-size:17px">${esc(initials(u.name))}</span>
+    <div><div class="font-bold text-lg">${esc(u.name)}</div><div class="muted text-sm">${esc(u.username)} · ${ROLE_NAME[u.role]}${tm?', '+esc(tm.name):''}</div></div></div>
+    <form id="cp" class="space-y-4" novalidate><h3 class="font-bold">Change password</h3>
+      <div><label class="field" for="cpOld">Current password</label><input id="cpOld" type="password" class="input" autocomplete="current-password"></div>
+      <div class="grid sm:grid-cols-2 gap-4"><div><label class="field" for="cpNew">New password</label><input id="cpNew" type="password" class="input" autocomplete="new-password"></div>
+      <div><label class="field" for="cpNew2">Repeat new password</label><input id="cpNew2" type="password" class="input" autocomplete="new-password"></div></div>
+      <p id="cpErr" role="alert" class="text-sm font-semibold" style="color:var(--red)"></p>
+      <div class="flex flex-wrap gap-2 justify-between"><button type="button" class="btn btn-danger" id="cpOut">Sign out</button><button class="btn btn-primary" type="submit">Change password</button></div>
+    </form>`, {onMount: m => {
+    $('#cpOut',m).onclick = signOut;
+    $('#cp',m).onsubmit = async e => {
+      e.preventDefault(); const err=t=>$('#cpErr',m).textContent=t;
+      const o=$('#cpOld',m).value, n=$('#cpNew',m).value, n2=$('#cpNew2',m).value;
+      try{ if((await hashPw(o,u.salt))!==u.hash) return err('Your current password isn’t right.'); }catch(_){ return err(cryptoMsg); }
+      if(n.length<6) return err('Use a new password with at least 6 characters.');
+      if(n!==n2) return err('The two new passwords don’t match.');
+      u.salt=uid()+uid(); u.hash=await hashPw(n,u.salt); u.updatedAt=nowISO(); save(); closeModal(); toast('Password changed.','ok');
+    };
+  }});
+}
+
+/* users (admin) */
+function viewUsers(){
+  const self = me();
+  const rows = S.users.slice().sort((a,b)=>['admin','auctioneer','owner'].indexOf(a.role)-['admin','auctioneer','owner'].indexOf(b.role) || a.name.localeCompare(b.name));
+  return `<div class="space-y-5">
+    <div class="flex flex-wrap items-end gap-3"><div class="flex-1 min-w-[200px]"><h1 class="cond font-extrabold text-4xl leading-none" style="color:var(--navy)">Users</h1>
+      <p class="muted mt-1">Create sign-ins for auctioneers and team owners, reset passwords, or switch accounts off.</p></div>
+      <button class="btn btn-primary" id="addUBtn">Add user</button></div>
+    <section class="card"><div class="scroll-x"><table class="tbl"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Team</th><th>Status</th><th>Last sign-in</th><th class="text-right">Actions</th></tr></thead><tbody>
+      ${rows.map(u=>`<tr><td><div class="flex items-center gap-3"><span class="avatar">${esc(initials(u.name))}</span><span class="font-semibold">${esc(u.name)}${u.id===self?.id?' <span class="muted text-xs font-normal">(you)</span>':''}</span></div></td>
+        <td>${esc(u.username)}</td><td><span class="chip ${u.role==='admin'?'lead':''}">${ROLE_NAME[u.role]}</span></td>
+        <td>${u.role==='owner' ? (team(u.teamId)?`<div class="flex items-center gap-2">${crest(team(u.teamId),24)}<span>${esc(team(u.teamId).name)}</span></div>`:'<span style="color:var(--red)" class="text-sm font-semibold">Not linked</span>') : '<span class="muted">–</span>'}</td>
+        <td>${u.active===false?'<span class="chip unsold">Switched off</span>':'<span class="chip sold">Active</span>'}</td>
+        <td class="text-sm muted whitespace-nowrap">${u.lastLogin?fmtDate(u.lastLogin):'Never'}</td>
+        <td class="text-right whitespace-nowrap"><button class="btn btn-icon" data-uedit="${u.id}" aria-label="Edit ${esc(u.name)}">${svg('edit')}</button>
+        ${u.id!==self?.id?`<button class="btn btn-icon btn-danger" data-udel="${u.id}" aria-label="Delete ${esc(u.name)}">${svg('trash')}</button>`:''}</td></tr>`).join('')}
+    </tbody></table></div></section>
+    <p class="text-sm muted max-w-[46em]">Accounts and auction data are stored in this browser, so everyone signs in on this device. Running the auction across several phones or laptops would need a shared online database.</p>
+  </div>`;
+}
+mount.users = () => {
+  $('#addUBtn').onclick = () => userForm();
+  $$('[data-uedit]').forEach(b => b.onclick = () => userForm(b.dataset.uedit));
+  $$('[data-udel]').forEach(b => b.onclick = () => {
+    const u = S.users.find(x=>x.id===b.dataset.udel);
+    if(u.role==='admin' && u.active!==false && activeAdmins().length<=1) return toast('Keep at least one active admin account.','err');
+    confirmBox(`Delete the sign-in for <b>${esc(u.name)}</b>? They won’t be able to sign in again.`, 'Delete user', () => {
+      S.users = S.users.filter(x=>x.id!==u.id); log(`${u.name}’s sign-in was deleted`); save(); render(); toast('User deleted.');
+    });
+  });
+};
+function userForm(id){
+  const u = id ? S.users.find(x=>x.id===id) : null, self = me();
+  openModal(u?'Edit user':'Add user', `<form id="uf" class="space-y-4" novalidate>
+    <div class="grid sm:grid-cols-2 gap-4">
+      <div><label class="field" for="uName">Full name</label><input id="uName" class="input" value="${esc(u?.name||'')}"></div>
+      <div><label class="field" for="uUser">Username</label><input id="uUser" class="input" autocapitalize="none" spellcheck="false" value="${esc(u?.username||'')}"></div>
+      <div><label class="field" for="uRole">Role</label><select id="uRole" class="select">${Object.entries(ROLE_NAME).map(([k,v])=>`<option value="${k}" ${(u?.role||'owner')===k?'selected':''}>${v}</option>`).join('')}</select></div>
+      <div id="uTeamWrap"><label class="field" for="uTeam">Team</label><select id="uTeam" class="select"><option value="">Choose a team</option>${S.teams.map(t=>`<option value="${t.id}" ${u?.teamId===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div>
+      <div><label class="field" for="uPass">${u?'New password':'Password'}</label><input id="uPass" type="password" class="input" autocomplete="new-password" placeholder="${u?'Leave blank to keep the current one':'At least 6 characters'}"></div>
+      ${u?`<div class="flex items-center gap-3 pt-6"><button type="button" class="switch" role="switch" id="uActive" aria-checked="${u.active!==false}" aria-label="Account can sign in" ${u.id===self?.id?'disabled':''}></button><span class="text-sm">Account can sign in</span></div>`:''}
+    </div>
+    ${u?`<p class="text-sm muted">Created ${fmtDate(u.createdAt)} · last edited ${fmtDate(u.updatedAt)}</p>`:''}
+    <p id="ufErr" role="alert" class="text-sm font-semibold" style="color:var(--red)"></p>
+    <div class="flex justify-end gap-2"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit">${u?'Save changes':'Add user'}</button></div>
+  </form>`, {onMount: m => {
+    const role=$('#uRole',m), tw=$('#uTeamWrap',m);
+    const sync=()=>tw.style.visibility = role.value==='owner' ? 'visible' : 'hidden'; sync(); role.onchange=sync;
+    const act=$('#uActive',m); act && (act.onclick=()=>act.setAttribute('aria-checked', act.getAttribute('aria-checked')!=='true'));
+    $('#uf',m).onsubmit = async e => {
+      e.preventDefault(); const err=t=>$('#ufErr',m).textContent=t;
+      const name=$('#uName',m).value.trim(), username=$('#uUser',m).value.trim().toLowerCase(), r=role.value, tid=$('#uTeam',m).value, pw=$('#uPass',m).value;
+      const active = act ? act.getAttribute('aria-checked')==='true' : true;
+      if(!name) return err('Enter the person’s name.');
+      if(!validUsername(username)) return err('Use 3 to 30 lowercase letters, numbers, dots, dashes or underscores for the username.');
+      if(S.users.some(x=>x.username===username && x.id!==id)) return err('That username is already taken.');
+      if(r==='owner' && !tid) return err('Choose the team this owner manages.');
+      if(!u && pw.length<6) return err('Use a password with at least 6 characters.');
+      if(u && pw && pw.length<6) return err('Use a password with at least 6 characters.');
+      if(u && u.role==='admin' && u.active!==false && (r!=='admin' || !active) && activeAdmins().length<=1) return err('Keep at least one active admin account.');
+      if(u && u.id===self?.id && r!==u.role) return err('You can’t change your own role. Ask another admin to do it.');
+      try{
+        if(u){
+          Object.assign(u,{name, username, role:r, teamId:r==='owner'?tid:null, active, updatedAt:nowISO()});
+          if(pw){ u.salt=uid()+uid(); u.hash=await hashPw(pw,u.salt); }
+        } else S.users.push(await makeUser({name, username, role:r, teamId:tid, pw}));
+      }catch(_){ return err(cryptoMsg); }
+      if(r==='owner'){ const t=team(tid); if(t && !t.owner){ t.owner=name; t.updatedAt=nowISO(); } }
+      log(u?`${name}’s account was edited`:`${name} was added as ${ROLE_NAME[r]}`); save(); closeModal(); render(); toast(u?'Changes saved.':`${name} can now sign in as ${ROLE_NAME[r].toLowerCase()}.`,'ok');
+    };
+  }});
+}
+
+/* ---------- exports ---------- */
+async function saveFile(filename, blob){
+  let dl = null;
+  try{ if(window.claude && typeof window.claude.use==='function') dl = await window.claude.use('downloads'); }catch(_){}
+  if(dl){
+    try{ await dl.save({filename, data:blob}); toast(`${filename} saved.`,'ok'); }
+    catch(e){ if(e && e.code==='declined') return; if(e && e.code==='rate_limited') toast('A save is already waiting for your confirmation.','err'); else toast('This file couldn’t be saved here. Try opening the app in a browser.','err'); }
+    return;
+  }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+}
+const safeName = s => String(s).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-') || 'team';
+function leaders(t){ const sq=squad(t.id); return {cap:sq.find(p=>p.lead==='Captain')?.name||'-', vc:sq.find(p=>p.lead==='Vice-Captain')?.name||'-'}; }
+function teamAOA(t){
+  const l=leaders(t);
+  return [[S.settings.title],[],['Team',t.name],['Team owner',t.owner||'-'],['Mentor',t.mentor||'-'],['Captain',l.cap],['Vice-captain',l.vc],
+    ['Purse',Number(S.settings.purse)],['Spent',spent(t.id)],['Remaining points',remaining(t.id)],['Exported',fmtDate(nowISO())],[],
+    ['#','Player','Category','Leadership','Base points','Bought for'],
+    ...squad(t.id).map((p,i)=>[i+1,p.name,p.category,p.lead||'',Number(p.base),Number(p.price)])];
+}
+function sheetFrom(aoa){ const ws=XLSX.utils.aoa_to_sheet(aoa); ws['!cols']=[{wch:16},{wch:26},{wch:16},{wch:14},{wch:12},{wch:12}]; return ws; }
+function sheetTitle(name, used){ let n=String(name).replace(/[\[\]:*?\/\\]/g,'').slice(0,31)||'Team', b=n, i=2; while(used.has(n)){ n=b.slice(0,28)+' '+i++; } used.add(n); return n; }
+function xlsxBlob(wb){ return new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); }
+function exportTeamXLSX(t){
+  if(!window.XLSX) return toast('The Excel tool didn’t load. Check your connection and reload.','err');
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, sheetFrom(teamAOA(t)), sheetTitle(t.name,new Set()));
+  saveFile(`${safeName(t.name)}-squad.xlsx`, xlsxBlob(wb));
+}
+function exportAllXLSX(){
+  if(!window.XLSX) return toast('The Excel tool didn’t load. Check your connection and reload.','err');
+  const wb=XLSX.utils.book_new(), used=new Set(['Summary']);
+  const sum=[[S.settings.title],[],['Team','Owner','Mentor','Players','Spent','Remaining'],...S.teams.map(t=>[t.name,t.owner||'-',t.mentor||'-',squad(t.id).length,spent(t.id),remaining(t.id)])];
+  const ws=XLSX.utils.aoa_to_sheet(sum); ws['!cols']=[{wch:24},{wch:20},{wch:20},{wch:10},{wch:10},{wch:12}];
+  XLSX.utils.book_append_sheet(wb, ws, 'Summary');
+  S.teams.forEach(t=>XLSX.utils.book_append_sheet(wb, sheetFrom(teamAOA(t)), sheetTitle(t.name,used)));
+  saveFile(`${safeName(S.settings.title)}-all-teams.xlsx`, xlsxBlob(wb));
+}
+function pdfTeamPage(doc, t){
+  const W=doc.internal.pageSize.getWidth(), l=leaders(t);
+  doc.setFillColor(13,43,94); doc.rect(0,0,W,96,'F');
+  doc.setTextColor(255,255,255); doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.text(S.settings.title,40,32);
+  doc.setFont('helvetica','bold'); doc.setFontSize(24); doc.text(t.name,40,64);
+  doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.text(`Exported ${fmtDate(nowISO())}`,40,82);
+  if(t.logo && /^data:image\/png/.test(t.logo)){ try{ doc.addImage(t.logo,'PNG',W-100,18,60,60); }catch(_){} }
+  doc.setTextColor(15,27,51); doc.setFontSize(11);
+  const info=[['Team owner',t.owner||'-'],['Mentor',t.mentor||'-'],['Captain',l.cap],['Vice-captain',l.vc]];
+  info.forEach((r,i)=>{ doc.setFont('helvetica','bold'); doc.text(r[0],40,124+i*18); doc.setFont('helvetica','normal'); doc.text(String(r[1]),130,124+i*18); });
+  const box=(x,label,val)=>{ doc.setDrawColor(217,224,236); doc.roundedRect(x,200,150,52,6,6); doc.setFontSize(9); doc.setFont('helvetica','normal'); doc.setTextColor(90,103,129); doc.text(label,x+10,216); doc.setFontSize(16); doc.setTextColor(15,27,51); doc.setFont('helvetica','bold'); doc.text(val,x+10,242); doc.setFont('helvetica','normal'); };
+  box(40,'Purse',pts(S.settings.purse)); box(202,'Spent',pts(spent(t.id))); box(364,'Remaining points',pts(remaining(t.id)));
+  doc.autoTable({ startY:272, head:[['#','Player','Category','Leadership','Base','Bought for']],
+    body: squad(t.id).map((p,i)=>[i+1,p.name,p.category,p.lead||'',pts(p.base),pts(p.price)]),
+    headStyles:{fillColor:[13,43,94]}, alternateRowStyles:{fillColor:[244,246,251]}, styles:{fontSize:10,cellPadding:6},
+    columnStyles:{0:{cellWidth:28},4:{halign:'right'},5:{halign:'right',fontStyle:'bold'}}, margin:{left:40,right:40} });
+  if(!squad(t.id).length){ doc.setFontSize(11); doc.setTextColor(90,103,129); doc.text('No players bought yet.',40,320); }
+}
+function pdfReady(){ if(!window.jspdf || !window.jspdf.jsPDF){ toast('The PDF tool didn’t load. Check your connection and reload.','err'); return false; } return true; }
+function exportTeamPDF(t){
+  if(!pdfReady()) return;
+  const doc=new window.jspdf.jsPDF({unit:'pt',format:'a4'}); pdfTeamPage(doc,t);
+  saveFile(`${safeName(t.name)}-squad.pdf`, doc.output('blob'));
+}
+function exportAllPDF(){
+  if(!pdfReady()) return;
+  const doc=new window.jspdf.jsPDF({unit:'pt',format:'a4'});
+  S.teams.forEach((t,i)=>{ if(i) doc.addPage(); pdfTeamPage(doc,t); });
+  saveFile(`${safeName(S.settings.title)}-all-teams.pdf`, doc.output('blob'));
+}
+
+/* ---------- boot ---------- */
+applyTheme();
+render();
+</script>
+</body>
+</html>
