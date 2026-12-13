@@ -22,5 +22,18 @@ function open(): DB {
 
 // Reuse one connection across hot reloads in development.
 const g = globalThis as unknown as { __gavelxiDb?: DB };
-export const db: DB = g.__gavelxiDb ?? (g.__gavelxiDb = open());
+const real = (): DB => g.__gavelxiDb ?? (g.__gavelxiDb = open());
+
+/**
+ * Opened lazily on first use, not on import. `next build` imports every route in parallel workers
+ * to collect page data; opening (and migrating) on import made those workers race to create the same
+ * tables ("table already exists") and needed a database at build time, when no volume is mounted.
+ */
+export const db: DB = new Proxy({} as DB, {
+  get(_target, prop) {
+    const d = real();
+    const v = Reflect.get(d, prop, d);
+    return typeof v === "function" ? v.bind(d) : v;
+  },
+});
 export { schema };
