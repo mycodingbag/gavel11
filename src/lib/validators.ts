@@ -19,7 +19,11 @@ export const loginSchema = z.object({
   role: z.enum(ROLES),
 });
 
-export const registerSchema = z.object({ name: name("your name"), username, password });
+/** admin: creates a brand-new, separate auction. owner: joins an existing auction by its join code. */
+export const registerSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("admin"), name: name("your name"), username, password, auctionTitle: name("auction name") }),
+  z.object({ kind: z.literal("owner"), name: name("your name"), username, password, joinCode: z.string().trim().min(1, "Enter the auction’s join code.").max(20) }),
+]);
 
 export const changePasswordSchema = z.object({ current: z.string().min(1, "Enter your current password."), next: password });
 

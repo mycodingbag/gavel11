@@ -1,5 +1,5 @@
 import "server-only";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { SessionUser } from "./auth";
 import { bidsFor, getSettings, maxPrice, nextBidAmount, readLive } from "./auction";
@@ -9,9 +9,10 @@ const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 /** Everything the signed-in user's screens need, filtered by role. */
 export function buildState(me: SessionUser): AppState {
-  const live = readLive();
-  const s = getSettings();
-  const playerRows = db.select().from(schema.players).orderBy(schema.players.createdAt).all();
+  const org = me.orgId;
+  const live = readLive(org);
+  const s = getSettings(db, org);
+  const playerRows = db.select().from(schema.players).where(eq(schema.players.orgId, org)).orderBy(schema.players.createdAt).all();
   const teamRows = db
     .select({
       id: schema.teams.id, name: schema.teams.name, shortCode: schema.teams.shortCode,
@@ -20,6 +21,7 @@ export function buildState(me: SessionUser): AppState {
       createdAt: schema.teams.createdAt, updatedAt: schema.teams.updatedAt,
     })
     .from(schema.teams)
+    .where(eq(schema.teams.orgId, org))
     .orderBy(schema.teams.createdAt)
     .all();
 
@@ -52,7 +54,7 @@ export function buildState(me: SessionUser): AppState {
   const activity =
     me.role === "owner"
       ? []
-      : db.select().from(schema.activity).orderBy(desc(schema.activity.id)).limit(30).all()
+      : db.select().from(schema.activity).where(eq(schema.activity.orgId, org)).orderBy(desc(schema.activity.id)).limit(30).all()
           .map((a) => ({ id: a.id, message: a.message, createdAt: a.createdAt.toISOString() }));
 
   return {
@@ -60,6 +62,8 @@ export function buildState(me: SessionUser): AppState {
     settings: {
       title: s.title, auctionHead: s.auctionHead, purse: s.purse, timerSeconds: s.timerSeconds,
       increment: s.increment, restartOnBid: s.restartOnBid, maxBid: maxPrice(s), updatedAt: s.updatedAt.toISOString(),
+      // Only admins see the code team owners use to sign up for this auction.
+      joinCode: me.role === "admin" ? db.select({ c: schema.orgs.joinCode }).from(schema.orgs).where(eq(schema.orgs.id, org)).get()?.c ?? null : null,
     },
     teams,
     players,
@@ -74,4 +78,5 @@ export function buildState(me: SessionUser): AppState {
   };
 }
 
-export const teamExists = (id: string) => !!db.select({ id: schema.teams.id }).from(schema.teams).where(eq(schema.teams.id, id)).get();
+export const teamExists = (org: string, id: string) =>
+  !!db.select({ id: schema.teams.id }).from(schema.teams).where(and(eq(schema.teams.id, id), eq(schema.teams.orgId, org))).get();

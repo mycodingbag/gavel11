@@ -26,51 +26,55 @@ const PLAYERS: [string, Category, number][] = [
 export interface SampleLogin { role: Role; name: string; username: string; password: string; team: string | null }
 
 /**
- * Replaces teams and players with the sample auction and creates practice sign-ins.
- * Existing admin accounts are left alone.
+ * Replaces this auction's teams and players with the sample auction and creates practice sign-ins.
+ * Only touches rows of `orgId`; other auctions are never affected. Existing admin accounts are left alone.
+ * Usernames are unique across the whole site, so practice usernames end in this auction's join code.
  */
-export function loadSample(db: DB, keepUserId?: string): SampleLogin[] {
+export function loadSample(db: DB, orgId: string, keepUserId?: string): SampleLogin[] {
   const hash = (pw: string) => bcrypt.hashSync(pw, 10);
   return db.transaction((tx) => {
+    const org = tx.select().from(schema.orgs).where(eq(schema.orgs.id, orgId)).get();
+    if (!org) throw new Error("Unknown auction");
+    const tag = org.joinCode.toLowerCase();
     tx.update(schema.liveAuction)
       .set({ playerId: null, running: false, endsAt: null, result: null, currentBid: 0, leadingTeamId: null, durationSeconds: 30, remainingMs: 30000 })
-      .where(eq(schema.liveAuction.id, 1)).run();
-    tx.delete(schema.bids).run();
-    tx.delete(schema.players).run();
-    tx.update(schema.users).set({ teamId: null }).run();
-    tx.delete(schema.teams).run();
-    tx.delete(schema.activity).run();
+      .where(eq(schema.liveAuction.orgId, orgId)).run();
+    tx.delete(schema.bids).where(eq(schema.bids.orgId, orgId)).run();
+    tx.delete(schema.players).where(eq(schema.players.orgId, orgId)).run();
+    tx.update(schema.users).set({ teamId: null }).where(eq(schema.users.orgId, orgId)).run();
+    tx.delete(schema.teams).where(eq(schema.teams.orgId, orgId)).run();
+    tx.delete(schema.activity).where(eq(schema.activity.orgId, orgId)).run();
     tx.update(schema.settings)
       .set({ title: "Weekend Premier League 2026", auctionHead: "Sameer Kulkarni", purse: 15000, timerSeconds: 30, increment: 100, restartOnBid: true, updatedAt: new Date() })
-      .where(eq(schema.settings.id, 1)).run();
+      .where(eq(schema.settings.orgId, orgId)).run();
 
     const teamIds = TEAMS.map((t) => {
       const id = crypto.randomUUID();
-      tx.insert(schema.teams).values({ id, ...t }).run();
+      tx.insert(schema.teams).values({ id, orgId, ...t }).run();
       return id;
     });
     for (const [name, category, basePrice] of PLAYERS) {
-      tx.insert(schema.players).values({ id: crypto.randomUUID(), name, category, basePrice }).run();
+      tx.insert(schema.players).values({ id: crypto.randomUUID(), orgId, name, category, basePrice }).run();
     }
 
     const logins: SampleLogin[] = [
-      { role: "auctioneer", name: "Kavya Iyer", username: "auctioneer", password: "auction123", team: null },
-      ...TEAMS.map((t) => ({ role: "owner" as Role, name: t.ownerName, username: `owner.${t.shortCode.toLowerCase()}`, password: "owner123", team: t.name })),
+      { role: "auctioneer", name: "Kavya Iyer", username: `auctioneer.${tag}`, password: "auction123", team: null },
+      ...TEAMS.map((t) => ({ role: "owner" as Role, name: t.ownerName, username: `owner.${t.shortCode.toLowerCase()}.${tag}`, password: "owner123", team: t.name })),
     ];
     const usernames = logins.map((l) => l.username);
-    // Replace earlier practice accounts, but never the signed-in admin.
+    // Replace this auction's earlier practice accounts, but never the signed-in admin.
     tx.delete(schema.users)
-      .where(keepUserId ? and(inArray(schema.users.username, usernames), ne(schema.users.id, keepUserId)) : inArray(schema.users.username, usernames))
+      .where(and(eq(schema.users.orgId, orgId), inArray(schema.users.username, usernames), ...(keepUserId ? [ne(schema.users.id, keepUserId)] : [])))
       .run();
-    const keep = keepUserId ? tx.select().from(schema.users).where(eq(schema.users.id, keepUserId)).get() : undefined;
     const created: SampleLogin[] = [];
     logins.forEach((l) => {
-      if (keep && keep.username === l.username) return;
+      // Skip a name some other account (in any auction) already uses.
+      if (tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.username, l.username)).get()) return;
       const teamId = l.team ? teamIds[TEAMS.findIndex((t) => t.name === l.team)] : null;
-      tx.insert(schema.users).values({ id: crypto.randomUUID(), name: l.name, username: l.username, role: l.role, teamId, passwordHash: hash(l.password) }).run();
+      tx.insert(schema.users).values({ id: crypto.randomUUID(), orgId, name: l.name, username: l.username, role: l.role, teamId, passwordHash: hash(l.password) }).run();
       created.push(l);
     });
-    tx.insert(schema.activity).values({ message: "Sample auction loaded", userId: keepUserId ?? null }).run();
+    tx.insert(schema.activity).values({ orgId, message: "Sample auction loaded", userId: keepUserId ?? null }).run();
     return created;
   });
 }

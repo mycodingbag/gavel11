@@ -1,7 +1,6 @@
-import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
-import { bidsFor, logActivity, pts, returnPlayersToPool } from "@/lib/auction";
+import { bidsFor, findPlayer, logActivity, pts, returnPlayersToPool } from "@/lib/auction";
 import { AppError, handle, ok } from "@/lib/http";
 import type { SaleDetails } from "@/lib/types";
 
@@ -9,9 +8,9 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /** How a sale was won: the player plus every bid in order. */
 export const GET = handle(async (_req: Request, { params }: Ctx) => {
-  await requireUser("admin", "auctioneer");
+  const me = await requireUser("admin", "auctioneer");
   const { id } = await params;
-  const p = db.select().from(schema.players).where(eq(schema.players.id, id)).get();
+  const p = findPlayer(db, me.orgId, id);
   if (!p || p.status !== "sold") throw new AppError("That player hasn’t been sold.", 404);
   const details: SaleDetails = {
     player: {
@@ -28,10 +27,10 @@ export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
   const me = await requireUser("admin");
   const { id } = await params;
   db.transaction((tx) => {
-    const p = tx.select().from(schema.players).where(eq(schema.players.id, id)).get();
+    const p = findPlayer(tx, me.orgId, id);
     if (!p || p.status !== "sold") throw new AppError("That player hasn’t been sold.", 404);
-    returnPlayersToPool(tx, [id]);
-    logActivity(tx, `Sale of ${p.name} (${pts(p.soldPrice)}) was undone`, me.id);
+    returnPlayersToPool(tx, me.orgId, [id]);
+    logActivity(tx, me.orgId, `Sale of ${p.name} (${pts(p.soldPrice)}) was undone`, me.id);
   });
   return ok({ ok: true });
 });

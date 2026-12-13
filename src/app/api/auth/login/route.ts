@@ -14,12 +14,15 @@ export const POST = handle(async (req: Request) => {
     recordMiss(key);
     throw new AppError("That username and password don’t match.", 401);
   }
+  if (!user.active && !user.lastLoginAt && user.role === "owner" && !user.teamId) {
+    throw new AppError("Your account is waiting for the auction admin to approve it and assign your team.", 403);
+  }
   if (!user.active) throw new AppError("This account is switched off. Ask your auction admin to turn it back on.", 403);
   if (user.role !== role) {
     throw new AppError(`This is a ${ROLE_NAME[user.role].toLowerCase()} account. Choose ${ROLE_NAME[user.role]} above, then sign in.`, 403);
   }
   clearMisses(key);
   await createSession(user.id);
-  db.insert(schema.activity).values({ message: `${user.name} signed in as ${ROLE_NAME[user.role]}`, userId: user.id }).run();
+  db.insert(schema.activity).values({ orgId: user.orgId, message: `${user.name} signed in as ${ROLE_NAME[user.role]}`, userId: user.id }).run();
   return ok({ redirectTo: homeFor(user.role) });
 });

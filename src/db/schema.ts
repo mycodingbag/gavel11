@@ -12,11 +12,20 @@ export const CATEGORIES = ["Batter", "Bowler", "All-rounder", "Wicket-Keeper"] a
 export const LEADERSHIP = ["Captain", "Vice-Captain"] as const;
 export const PLAYER_STATUS = ["available", "sold", "unsold"] as const;
 
+/** One row per auction. Every other table belongs to exactly one auction; nothing is shared. */
+export const orgs = sqliteTable("orgs", {
+  id: text("id").primaryKey(),
+  /** Short code team owners enter when they sign up to join this auction. */
+  joinCode: text("join_code").notNull().unique(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().default(now),
+});
+
 /** One row per auction franchise. */
 export const teams = sqliteTable(
   "teams",
   {
     id: text("id").primaryKey(),
+    orgId: text("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     shortCode: text("short_code").notNull().default(""),
     ownerName: text("owner_name").notNull().default(""),
@@ -28,12 +37,13 @@ export const teams = sqliteTable(
     ownerAccess: integer("owner_access", { mode: "boolean" }).notNull().default(false),
     ...timestamps,
   },
-  (t) => [uniqueIndex("teams_name_unique").on(sql`lower(${t.name})`)],
+  (t) => [uniqueIndex("teams_org_name_unique").on(t.orgId, sql`lower(${t.name})`)],
 );
 
 /** Sign-in accounts. Team owners are linked to one team. */
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
+  orgId: text("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   username: text("username").notNull().unique(),
   role: text("role", { enum: ROLES }).notNull(),
@@ -42,7 +52,7 @@ export const users = sqliteTable("users", {
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   lastLoginAt: integer("last_login_at", { mode: "timestamp_ms" }),
   ...timestamps,
-});
+}, (t) => [index("users_org_idx").on(t.orgId)]);
 
 /** Server-side sessions. The id is the SHA-256 of the cookie token. */
 export const sessions = sqliteTable(
@@ -56,9 +66,10 @@ export const sessions = sqliteTable(
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
 
-/** Single-row auction settings (id is always 1). */
+/** Auction settings, one row per auction. */
 export const settings = sqliteTable("settings", {
   id: integer("id").primaryKey(),
+  orgId: text("org_id").notNull().unique().references(() => orgs.id, { onDelete: "cascade" }),
   title: text("title").notNull().default("Premier League Auction"),
   auctionHead: text("auction_head").notNull().default(""),
   purse: integer("purse").notNull().default(15000),
@@ -73,6 +84,7 @@ export const players = sqliteTable(
   "players",
   {
     id: text("id").primaryKey(),
+    orgId: text("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     category: text("category", { enum: CATEGORIES }).notNull(),
     leadership: text("leadership", { enum: LEADERSHIP }),
@@ -83,7 +95,7 @@ export const players = sqliteTable(
     soldAt: integer("sold_at", { mode: "timestamp_ms" }),
     ...timestamps,
   },
-  (t) => [index("players_status_idx").on(t.status), index("players_team_idx").on(t.teamId)],
+  (t) => [index("players_org_idx").on(t.orgId), index("players_status_idx").on(t.status), index("players_team_idx").on(t.teamId)],
 );
 
 /** Every bid placed. Kept after a sale as its bidding history. */
@@ -91,6 +103,7 @@ export const bids = sqliteTable(
   "bids",
   {
     id: text("id").primaryKey(),
+    orgId: text("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
     playerId: text("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
     teamId: text("team_id").references(() => teams.id, { onDelete: "set null" }),
     amount: integer("amount").notNull(),
@@ -100,9 +113,10 @@ export const bids = sqliteTable(
   (t) => [index("bids_player_idx").on(t.playerId)],
 );
 
-/** Single-row live state of the auction block (id is always 1). */
+/** Live state of the auction block, one row per auction. */
 export const liveAuction = sqliteTable("live_auction", {
   id: integer("id").primaryKey(),
+  orgId: text("org_id").notNull().unique().references(() => orgs.id, { onDelete: "cascade" }),
   playerId: text("player_id").references(() => players.id, { onDelete: "set null" }),
   durationSeconds: integer("duration_seconds").notNull().default(30),
   running: integer("running", { mode: "boolean" }).notNull().default(false),
@@ -118,10 +132,11 @@ export const liveAuction = sqliteTable("live_auction", {
 /** Audit trail shown on the dashboard. */
 export const activity = sqliteTable("activity", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  orgId: text("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
   message: text("message").notNull(),
   userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().default(now),
-});
+}, (t) => [index("activity_org_idx").on(t.orgId)]);
 
 export type UserRow = typeof users.$inferSelect;
 export type TeamRow = typeof teams.$inferSelect;

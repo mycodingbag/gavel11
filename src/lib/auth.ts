@@ -15,7 +15,7 @@ export const hashPassword = (pw: string) => bcrypt.hash(pw, 10);
 export const verifyPassword = (pw: string, hash: string) => bcrypt.compare(pw, hash);
 const sha256 = (v: string) => crypto.createHash("sha256").update(v).digest("hex");
 
-export type SessionUser = Pick<UserRow, "id" | "name" | "username" | "role" | "teamId">;
+export type SessionUser = Pick<UserRow, "id" | "orgId" | "name" | "username" | "role" | "teamId">;
 
 export async function createSession(userId: string) {
   const token = crypto.randomBytes(32).toString("base64url");
@@ -46,6 +46,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   const row = db
     .select({
       id: schema.users.id,
+      orgId: schema.users.orgId,
       name: schema.users.name,
       username: schema.users.username,
       role: schema.users.role,

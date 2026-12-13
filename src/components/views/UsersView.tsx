@@ -10,6 +10,28 @@ import { Avatar, Crest, PageHeader, Switch } from "@/components/ui/bits";
 
 const ORDER: Role[] = ["admin", "auctioneer", "owner"];
 
+/** The code (and link) team owners use to sign up for this auction. */
+function JoinCode({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/login?mode=join&code=${code}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { /* clipboard blocked: the code is still shown */ }
+  };
+  return (
+    <section className="card p-5 flex flex-wrap items-center gap-4">
+      <div className="flex-1 min-w-[220px]">
+        <p className="font-semibold">Team owner join code</p>
+        <p className="text-sm muted mt-1">Owners enter this under “Join an auction” on the sign-in page. New sign-ups show here as “Awaiting approval”.</p>
+      </div>
+      <span className="num font-bold text-2xl tracking-[0.2em]">{code}</span>
+      <button className="btn" onClick={copy}>{copied ? "Link copied" : "Copy sign-up link"}</button>
+    </section>
+  );
+}
+
 export function UsersView() {
   const { state, team, run, confirm } = useApp();
   const [users, setUsers] = useState<UserSummary[] | null>(null);
@@ -28,6 +50,7 @@ export function UsersView() {
       <PageHeader title="Users" sub="Create sign-ins for auctioneers and team owners, reset passwords, or switch accounts off.">
         <button className="btn btn-primary" onClick={() => setEditing("new")}>Add user</button>
       </PageHeader>
+      {state.settings.joinCode && <JoinCode code={state.settings.joinCode} />}
       <section className="card">
         {!users ? <p className="p-6 muted">Loading…</p> : (
           <div className="overflow-x-auto">
@@ -42,7 +65,9 @@ export function UsersView() {
                       <td>{u.username}</td>
                       <td><span className={`chip ${u.role === "admin" ? "chip-lead" : ""}`}>{ROLE_NAME[u.role]}</span></td>
                       <td>{u.role === "owner" ? (t ? <div className="flex items-center gap-2"><Crest team={t} size={24} /><span>{t.name}</span></div> : <span className="err text-sm">Not linked</span>) : <span className="muted">–</span>}</td>
-                      <td>{u.active ? <span className="chip chip-sold">Active</span> : <span className="chip chip-unsold">Switched off</span>}</td>
+                      <td>{u.active ? <span className="chip chip-sold">Active</span>
+                        : !u.lastLoginAt && u.role === "owner" && !u.teamId ? <span className="chip chip-lead">Awaiting approval</span>
+                        : <span className="chip chip-unsold">Switched off</span>}</td>
                       <td className="text-sm muted whitespace-nowrap">{u.lastLoginAt ? fmtDate(u.lastLoginAt) : "Never"}</td>
                       <td className="text-right whitespace-nowrap">
                         <button className="btn btn-icon" aria-label={`Edit ${u.name}`} onClick={() => setEditing(u)}><Icon name="edit" size={18} /></button>{" "}

@@ -15,11 +15,11 @@ const Brand = () => (
   <span className="cond font-extrabold text-[34px] leading-none">Gavel<span style={{ color: "var(--accent)" }}>XI</span></span>
 );
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ role?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ role?: string; mode?: string; code?: string }> }) {
   const user = await getCurrentUser();
   if (user) redirect(homeFor(user.role));
   const firstRun = db.select({ n: count() }).from(schema.users).get()!.n === 0;
-  const { role } = await searchParams;
+  const { role, mode, code } = await searchParams;
   const initialRole: Role = role === "auctioneer" || role === "owner" ? role : "admin";
 
   return (
@@ -38,7 +38,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <span className="lg:hidden" style={{ color: "var(--brand-ink)" }}><Brand /></span>
         </div>
         <div className="flex-1 flex items-center justify-center py-8">
-          <div className="w-full max-w-md">{firstRun ? <RegisterForm /> : <LoginForm initialRole={initialRole} />}</div>
+          <div className="w-full max-w-md">{firstRun ? <RegisterForm kind="admin" firstRun />
+            : mode === "new" ? <RegisterForm key="new" kind="admin" />
+            : mode === "join" || mode === "signup" ? <RegisterForm key="join" kind="owner" initialCode={code ?? ""} />
+            : <LoginForm initialRole={initialRole} />}</div>
         </div>
       </div>
     </div>

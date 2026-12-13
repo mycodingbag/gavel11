@@ -16,9 +16,7 @@ function open(): DB {
   sqlite.pragma("busy_timeout = 5000");
   const db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder: path.resolve(/*turbopackIgnore: true*/ process.cwd(), "drizzle") });
-  // Single-row tables always exist.
-  db.insert(schema.settings).values({ id: 1 }).onConflictDoNothing().run();
-  db.insert(schema.liveAuction).values({ id: 1 }).onConflictDoNothing().run();
+  // Each auction (org) gets its own settings and live-block rows when it is created (src/lib/org.ts).
   return db;
 }
 

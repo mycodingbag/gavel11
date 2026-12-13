@@ -16,6 +16,8 @@ export interface Me { id: string; name: string; username: string; role: Role; te
 export interface Settings {
   title: string; auctionHead: string; purse: number; timerSeconds: number;
   increment: number; restartOnBid: boolean; maxBid: number; updatedAt: string;
+  /** Code team owners enter to sign up for this auction. Admins only; null for other roles. */
+  joinCode: string | null;
 }
 
 export interface Team {

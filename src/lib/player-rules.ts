@@ -1,19 +1,19 @@
 import { and, eq, ne } from "drizzle-orm";
 import { schema, type DB } from "@/db";
 import type { Leadership, PlayerRow } from "@/db/schema";
-import { getSettings, maxPrice, pts, remainingFor } from "@/lib/auction";
+import { findTeam, getSettings, maxPrice, pts, remainingFor } from "@/lib/auction";
 import { AppError } from "@/lib/http";
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 interface Input { basePrice?: number; teamId?: string | null; soldPrice?: number; leadership?: Leadership | null }
 
 /** Validates base price and an optional direct signing against the cap and the team’s purse. */
-export function checkPlayer(tx: Tx, input: Input, existing: PlayerRow | null) {
-  const s = getSettings(tx);
+export function checkPlayer(tx: Tx, org: string, input: Input, existing: PlayerRow | null) {
+  const s = getSettings(tx, org);
   const cap = maxPrice(s);
   if (input.basePrice !== undefined && input.basePrice > cap) throw new AppError(`Base price can’t exceed the bid cap of ${pts(cap)}.`);
   if (!input.teamId) return;
-  const team = tx.select().from(schema.teams).where(eq(schema.teams.id, input.teamId)).get();
+  const team = findTeam(tx, org, input.teamId);
   if (!team) throw new AppError("That team no longer exists.", 404);
   const price = input.soldPrice ?? 0;
   if (!price) throw new AppError("Enter the points this player was signed for.");

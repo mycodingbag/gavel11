@@ -10,10 +10,10 @@ export const POST = handle(async (req: Request) => {
   const input = await body(req, playerSchema);
   const id = newId();
   db.transaction((tx) => {
-    checkPlayer(tx, input, null);
-    tx.insert(schema.players).values({ id, name: input.name, category: input.category, leadership: input.leadership, basePrice: input.basePrice }).run();
+    checkPlayer(tx, me.orgId, input, null);
+    tx.insert(schema.players).values({ id, orgId: me.orgId, name: input.name, category: input.category, leadership: input.leadership, basePrice: input.basePrice }).run();
     applySigning(tx, id, input, null);
-    logActivity(tx, `${input.name} was added as ${input.category}`, me.id);
+    logActivity(tx, me.orgId, `${input.name} was added as ${input.category}`, me.id);
   });
   return ok({ id }, 201);
 });

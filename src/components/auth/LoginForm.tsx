@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
 import { ROLE_NAME, type Role } from "@/lib/types";
@@ -52,6 +53,10 @@ export function LoginForm({ initialRole }: { initialRole: Role }) {
         <p role="alert" className="err">{err}</p>
         <button className="btn btn-primary w-full py-3" disabled={busy}>{busy ? "Signing in…" : `Sign in as ${ROLE_NAME[role].toLowerCase()}`}</button>
         <p className="text-sm muted">Forgot your password? Your auction admin can set a new one from the Users page.</p>
+        <div className="text-sm muted text-center pt-3 space-y-1" style={{ borderTop: "1px solid var(--line)" }}>
+          <p>New team owner? <Link href="/login?mode=join" className="font-semibold" style={{ color: "var(--brand-ink)" }}>Join an auction</Link></p>
+          <p>Running your own auction? <Link href="/login?mode=new" className="font-semibold" style={{ color: "var(--brand-ink)" }}>Create a new auction</Link></p>
+        </div>
       </form>
     </>
   );
